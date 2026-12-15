@@ -1,0 +1,40 @@
+# Ink Vault Hub — Roadmap & Progresso
+
+> Plugin Markdown-first em React 18 + TypeScript + esbuild para **HQs, Mangás e Livros** no Obsidian.
+> Decisões travadas: avaliação `0–5` estrelas (`0.5`), 4 abas (`Vitrine | Biblioteca | Séries | Listas`), Dock 2 níveis (`Tipo de Obra → Editora/Selo`), pastas estáveis (`Acervo/HQs`, `Acervo/Mangás`, `Acervo/Livros`), i18n (`PT-BR` / `English`) e multi-moeda desde o dia 1.
+
+## Fases de Entrega
+
+- [x] **Bootstrap & Integrações (`0.1.0`):** scaffold TypeScript/React/esbuild, motor i18n, workflow GitHub Release (BRAT), aba *Configurações → Integrações* com testes ao vivo (Google Books, Comic Vine, Metron, BrasilAPI ISBN, AniList, Jikan, Open Library).
+- [x] **Fase 1 — Núcleo de Dados, Biblioteca Funcional, Modal Studio & Migração Piloto (~30 obras):**
+  - Schema YAML canônico `type: obra` + aliases bilíngues e retrocompatibilidade `Acervo de Leitura`
+  - Tema Dinâmico por Tipo/Editora/Selo com contraste WCAG
+  - Biblioteca full-width com 3 modos (`Pôsteres 2:3` full-bleed, `Cards Horizontais`, `Lista Compacta`), Dock 2 níveis ocultando vazios, filtros avançados e ocultação automática do selo redundante `Não Iniciado` em `Wishlist` / `Pré-Venda` / `Em Trânsito`
+  - Modal Studio amplo (altura fixa padronizada, Hero Banner configurável com enquadramento por obra, pôster limpo, avaliação interativa `0.5–5.0` no KPI, **Diário & Log de Leitura inline** ordenado por Data↓/Página↓ com confirmação em 2 cliques e fade de scroll, Modo Edição em cartões)
+  - Histórico interno **Voltar / Avançar** (botões laterais do mouse, `Alt+←`/`Alt+→` e `←` `→`)
+  - Script `scripts/migrate_acervo.mjs` (somente-leitura na origem, modo `--pilot 30` + `--all`)
+- [ ] **Fase 2 — Vitrine Central Completa (Painel de Leitura + Logística + Assinaturas) & Aba `Séries` (Detector de Buracos):**
+  - `ShowcaseView.tsx` integrando os fluxos da vault antiga sem DataviewJS:
+    - **Progresso & Metas (`Painel de Progresso de Leitura`):** metas mensais/anuais de páginas e títulos, gráfico mensal (Mês Atual + Recorde), **Mapa de Calor Diário (Heatmap)** e **Maior Sequência (Streak)**
+    - **Lendo Agora (`16:9`) + Fila de Leitura (`Fila de Leitura.base`):** obras na estante ainda não lidas + sorteador TBR
+    - **Rastreio (`Rastreio.base`) & Data de Publicação (`Data de Publicação.base`):** Pré-Vendas / Em Trânsito com `Dias aguardando`, botão 1 clique *Chegou!* e radar de lançamentos
+    - **Wishlist Inteligente (`Wishlist.base`):** recortes rápidos (*Já Lançaram*, *Planejamento*, *Em Promoção*, *Assinaturas*)
+    - **Histórico de Compras (`Histórico de Compra.base`):** compras/entregas recentes e resumo de gastos
+    - **Painel de Assinaturas (`Painel de Assinaturas.md`):** leitura de `Assinaturas/*.md` com gasto mensal ativo, parcelas (`X/Yx` / *Quitado*) e progresso de volumes recebidos (`atual/total`)
+    - **Pódio Top 5 + Hall da Fama `4×3`**
+  - `SeriesView.tsx` (`[Séries | Sagas & Universos]`, grade `1..N` destacando buracos faltantes, suporte a Omnibus `1-3`, barra dupla Posse + Leitura)
+- [ ] **Fase 3 — Cadastro & Busca Inteligente nas 5 APIs Opcionais + ISBN:**
+  - `AddWorkModal.tsx` (ISBN BrasilAPI→Google Books→Open Library, Livros, Mangás AniList/Jikan, HQs Comic Vine/Metron, Manual + download automático de capa)
+- [ ] **Fase 4 — Caderno Vivo Editorial (Diário, Citações & Canvas) & Galeria / Leitor:**
+  - `WorkNotebookPanel.tsx` (`📖 Sessão pág. X`, `💬 Citação pág. X`, `📝 Resenha`, `.canvas` linkado)
+  - `GalleryLightbox.tsx` + upload/`Ctrl+V` + abertura nativa de PDF/CBZ/EPUB
+- [ ] **Fase 5 — Listas Curadas, Ordens de Leitura & Triagem Rápida:**
+  - `CuratedListsView.tsx` (*Ranking*, *Prateleira Livre* e *Ordem de Leitura / Cronologia* com Drag & Drop)
+  - `QuickTriageModal.tsx` (Flashcard `1–9` + Tabela em lote + `Ctrl+Z`)
+- [ ] **Fase 6 — Analytics v2, Metas, DNA de Criadores, Reading Wrapped & Assinaturas/Rastreio:**
+  - `StatsPanel.tsx` (4 abas: Metas, Financeiro/Custo por página/Pilha da Vergonha, Saúde TBR, Criadores & DNA)
+  - `AnnualWrappedModal.tsx` (*Reading Wrapped* anual/geral + exportação `.md`)
+  - `SubscriptionsTrackingModal.tsx` (Assinaturas `Assinaturas/*.md` + Pré-Vendas/Em Trânsito com botão 1 clique *Chegou!*)
+- [ ] **Fase 7 — Configurações 6 Abas (Preview ao Vivo + Backup), Migração Completa (833 obras) & Release `1.0.0` (BRAT):**
+  - Configurações completas (`Geral`, `Cards & Grid`, `Biblioteca`, `Integrações`, `Dados & Backup`, `Sobre`)
+  - Migração completa (`--all`) + README bilíngue (`README.md` / `README.pt-BR.md`) + Release `1.0.0`
