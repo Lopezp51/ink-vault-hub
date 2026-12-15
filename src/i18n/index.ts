@@ -1,4 +1,11 @@
 import type {
+	OwnershipStatus,
+	ReadingStatus,
+	WorkMedia,
+	WorkPace,
+	WorkTypeId,
+} from "../types/work";
+import type {
 	CurrencyPreference,
 	LanguagePreference,
 	ResolvedCurrency,
@@ -134,4 +141,120 @@ export function formatNumber(
 	return new Intl.NumberFormat(getIntlLocale(locale), {
 		maximumFractionDigits: maxDecimals,
 	}).format(safe);
+}
+
+export function formatIsoDate(
+	iso: string | undefined | null,
+	locale: ResolvedLocale = currentLocale
+): string {
+	if (!iso) return "";
+	const trimmed = iso.trim();
+	const full = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+	if (full) {
+		const dt = new Date(Number(full[1]), Number(full[2]) - 1, Number(full[3]));
+		return new Intl.DateTimeFormat(getIntlLocale(locale), {
+			day: "2-digit",
+			month: "short",
+			year: "numeric",
+		}).format(dt);
+	}
+	const ym = trimmed.match(/^(\d{4})-(\d{2})$/);
+	if (ym) {
+		const dt = new Date(Number(ym[1]), Number(ym[2]) - 1, 1);
+		return new Intl.DateTimeFormat(getIntlLocale(locale), {
+			month: "short",
+			year: "numeric",
+		}).format(dt);
+	}
+	return trimmed;
+}
+
+export function getWorkTypeLabel(
+	id: WorkTypeId,
+	locale: ResolvedLocale = currentLocale
+): string {
+	const pt = locale === "pt-BR";
+	switch (id) {
+		case "all":
+			return pt ? "Todos" : "All";
+		case "hq":
+			return pt ? "HQs" : "Comics";
+		case "manga":
+			return pt ? "Mangás" : "Manga";
+		case "livro":
+			return pt ? "Livros" : "Books";
+		case "light-novel":
+			return "Light Novels";
+		case "graphic-novel":
+			return "Graphic Novels";
+		case "artbook":
+			return "Artbooks";
+	}
+}
+
+export function getReadingStatusLabel(
+	status: ReadingStatus | string,
+	locale: ResolvedLocale = currentLocale
+): string {
+	if (locale === "pt-BR") return status;
+	switch (status) {
+		case "Lendo":
+			return "Reading";
+		case "Não Iniciado":
+			return "Unread (TBR)";
+		case "Lido":
+			return "Read";
+		case "Relendo":
+			return "Rereading";
+		case "Pausado":
+			return "Paused";
+		case "Abandonado":
+			return "Dropped";
+		default:
+			return status;
+	}
+}
+
+export function getOwnershipLabel(
+	status: OwnershipStatus | string,
+	locale: ResolvedLocale = currentLocale
+): string {
+	if (locale === "pt-BR") return status;
+	switch (status) {
+		case "Na Estante":
+			return "Owned";
+		case "Em Trânsito":
+			return "In Transit";
+		case "Pré-Venda":
+			return "Pre-Order";
+		case "Wishlist":
+			return "Wishlist";
+		case "Emprestado (Peguei)":
+			return "Borrowed";
+		case "Emprestado (Emprestei)":
+			return "Lent Out";
+		case "Vendido":
+			return "Sold / Donated";
+		default:
+			return status;
+	}
+}
+
+export function getMediaLabel(
+	media: WorkMedia | string,
+	locale: ResolvedLocale = currentLocale
+): string {
+	if (locale === "pt-BR") return media;
+	return media === "Física" ? "Physical" : media === "Digital" ? "Digital" : media;
+}
+
+export function getPaceLabel(
+	pace: WorkPace | string,
+	locale: ResolvedLocale = currentLocale
+): string {
+	if (locale === "pt-BR") return pace;
+	if (pace === "Rápido") return "Fast";
+	if (pace === "Médio") return "Medium";
+	if (pace === "Denso") return "Dense / Slow";
+	return pace;
 }
