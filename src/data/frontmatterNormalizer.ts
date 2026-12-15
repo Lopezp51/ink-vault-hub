@@ -281,6 +281,7 @@ export function normalizeWorkFromFrontmatter(
 
 	const nota = normalizeRatingFive(firstDefined(fm, ["nota", "Avaliação", "avaliacao", "rating"]));
 	const favorito = asBool(firstDefined(fm, ["favorito", "Favorito", "favorite"]));
+	const revisado = asBool(firstDefined(fm, ["revisado", "Revisado", "reviewed"]));
 	const generos = asStringArray(firstDefined(fm, ["generos", "Gêneros", "genres", "genre"]));
 	const moods = asStringArray(firstDefined(fm, ["moods", "clima", "mood"]));
 	const ritmo = normalizePace(firstDefined(fm, ["ritmo", "pace"]));
@@ -375,6 +376,7 @@ export function normalizeWorkFromFrontmatter(
 		vezesLido,
 		nota,
 		favorito,
+		revisado,
 		generos,
 		moods,
 		ritmo,
@@ -400,6 +402,7 @@ export function buildCanonicalFrontmatter(fields: WorkEditableFields): Record<st
 		type: "obra",
 		titulo: fields.titulo.trim(),
 		tipo_obra: fields.tipoObra,
+		revisado: Boolean(fields.revisado),
 	};
 
 	const setStr = (k: string, v: string) => {

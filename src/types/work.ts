@@ -39,6 +39,17 @@ export type WorkMedia = "Física" | "Digital";
 export type HeroFitMode = "cover" | "contain";
 
 export type HubTabId = "showcase" | "library" | "series" | "lists";
+export type ShowcaseLensId =
+	| "overview"
+	| "progress"
+	| "queue"
+	| "releases"
+	| "purchases"
+	| "tracking"
+	| "wishlist"
+	| "subscriptions";
+export type SeriesModeId = "series" | "sagas";
+export type SubscriptionStatus = "Ativa" | "Concluída" | "Pausada" | "Cancelada";
 export type ViewMode = "grid" | "horizontal" | "list";
 export type GridSizingMode = "width" | "columns";
 export type CardClickAction = "modal" | "note";
@@ -49,6 +60,7 @@ export type SettingsTabId = "general" | "integrations" | "about";
 export type SortOption =
 	| "title-asc"
 	| "title-desc"
+	| "volume-asc"
 	| "rating-desc"
 	| "last-read-desc"
 	| "pub-desc"
@@ -56,6 +68,30 @@ export type SortOption =
 	| "pages-desc"
 	| "paid-desc"
 	| "recent-added";
+
+export interface SubscriptionRecord {
+	filePath: string;
+	fileName: string;
+	titulo: string;
+	editora: string[];
+	status: SubscriptionStatus;
+	envio: string;
+	parcelas: number;
+	valorOriginal: number | null;
+	desconto: string;
+	valorTotal: number | null;
+	valorMensal: number | null;
+	inicio: string;
+	inicioPagamento: string;
+	fimPagamento: string;
+	statusPagamento: string;
+	termino: string;
+	volumeInicial: number;
+	volumeFinal: number | null;
+	volumeRecebido: number;
+	cover: string;
+	coverUrl: string | null;
+}
 
 export interface ConnectionTestResult {
 	ok: boolean;
@@ -108,6 +144,7 @@ export interface WorkEditableFields {
 	vezesLido: number;
 	nota: number | null;
 	favorito: boolean;
+	revisado: boolean;
 	generos: string[];
 	moods: string[];
 	ritmo: WorkPace;
@@ -159,6 +196,7 @@ export interface FilterState {
 	onlyMissingCover: boolean;
 	onlyMissingRating: boolean;
 	onlyUnreadOwned: boolean;
+	onlyUnreviewed: boolean;
 	minRating: number | null;
 	sort: SortOption;
 }
@@ -182,6 +220,7 @@ export const DEFAULT_FILTER_STATE: FilterState = {
 	onlyMissingCover: false,
 	onlyMissingRating: false,
 	onlyUnreadOwned: false,
+	onlyUnreviewed: false,
 	minRating: null,
 	sort: "title-asc",
 };

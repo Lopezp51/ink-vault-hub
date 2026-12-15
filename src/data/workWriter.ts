@@ -89,6 +89,7 @@ export function workRecordToEditable(w: WorkRecord): WorkEditableFields {
 		vezesLido: w.vezesLido,
 		nota: w.nota,
 		favorito: w.favorito,
+		revisado: w.revisado,
 		generos: [...w.generos],
 		moods: [...w.moods],
 		ritmo: w.ritmo,
@@ -109,6 +110,7 @@ const CANONICAL_KEYS_TO_SYNC = [
 	"type",
 	"titulo",
 	"tipo_obra",
+	"revisado",
 	"serie",
 	"volume",
 	"total_volumes_serie",
@@ -277,4 +279,41 @@ export async function deleteWorkReadingLogEntry(
 		}
 	}
 	return remaining;
+}
+
+export async function markWorkAsArrived(app: App, work: WorkRecord): Promise<void> {
+	const next = workRecordToEditable(work);
+	next.posse = "Na Estante";
+	if (!next.dataEntrega) {
+		next.dataEntrega = getLocalTodayIso();
+	}
+	await updateWorkFrontmatter(app, work.filePath, next);
+}
+
+export async function adjustSubscriptionReceived(
+	app: App,
+	filePath: string,
+	delta: number
+): Promise<number> {
+	const file = app.vault.getAbstractFileByPath(filePath);
+	if (!(file instanceof TFile)) {
+		throw new Error(`Subscription not found: ${filePath}`);
+	}
+
+	let nextReceived = 0;
+	await app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+		const curRaw = fm.volume_recebido ?? fm["Volume Atual Recebido"] ?? 0;
+		const cur = Math.max(0, Math.round(Number(curRaw) || 0));
+		const volFinalRaw = fm.volume_final ?? fm["Volume Final Contratado"];
+		const volFinal = volFinalRaw ? Math.round(Number(volFinalRaw) || 0) : 0;
+		const updated = Math.max(0, cur + delta);
+		nextReceived = volFinal > 0 ? Math.min(volFinal, updated) : updated;
+
+		if ("Volume Atual Recebido" in fm && !("volume_recebido" in fm)) {
+			fm["Volume Atual Recebido"] = nextReceived;
+		} else {
+			fm.volume_recebido = nextReceived;
+		}
+	});
+	return nextReceived;
 }

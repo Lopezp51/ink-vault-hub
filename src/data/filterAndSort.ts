@@ -80,6 +80,9 @@ export function applyFiltersAndSort(
 		) {
 			return false;
 		}
+		if (filters.onlyUnreviewed && w.revisado) {
+			return false;
+		}
 		if (filters.minRating !== null && (w.nota === null || w.nota < filters.minRating)) {
 			return false;
 		}
@@ -121,6 +124,12 @@ export function sortWorks(
 				return compareTitles(a, b, intlLocale);
 			case "title-desc":
 				return compareTitles(b, a, intlLocale);
+			case "volume-asc": {
+				const vA = a.volumeNumber ?? 999999;
+				const vB = b.volumeNumber ?? 999999;
+				if (vA !== vB) return vA - vB;
+				return compareTitles(a, b, intlLocale);
+			}
 			case "rating-desc": {
 				const diff = (b.nota ?? -1) - (a.nota ?? -1);
 				return diff !== 0 ? diff : compareTitles(a, b, intlLocale);
@@ -205,6 +214,7 @@ export function countActiveAdvancedFilters(filters: FilterState): number {
 	if (filters.onlyMissingCover) count++;
 	if (filters.onlyMissingRating) count++;
 	if (filters.onlyUnreadOwned) count++;
+	if (filters.onlyUnreviewed) count++;
 	if (filters.minRating !== null) count++;
 	return count;
 }

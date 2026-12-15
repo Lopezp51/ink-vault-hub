@@ -87,6 +87,7 @@ test("buildCanonicalFrontmatter omits empty fields and preserves canonical schem
 		vezesLido: 1,
 		nota: 5,
 		favorito: true,
+		revisado: false,
 		generos: ["Ficção Científica"],
 		moods: ["Épico"],
 		ritmo: "Denso",
@@ -101,6 +102,7 @@ test("buildCanonicalFrontmatter omits empty fields and preserves canonical schem
 	});
 
 	assert.equal(fm.type, "obra");
+	assert.equal(fm.revisado, false);
 	assert.equal(fm.formato, "Capa Dura");
 	assert.equal("roteiro" in fm, false);
 	assert.equal("ensacado_em" in fm, false);

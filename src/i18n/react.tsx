@@ -22,6 +22,8 @@ import {
 	formatNumber,
 	getCurrencySymbol,
 	getMediaLabel,
+	getMonthLongNames,
+	getMonthShortNames,
 	getOwnershipLabel,
 	getPaceLabel,
 	getReadingStatusLabel,
@@ -44,6 +46,8 @@ export interface I18nContextValue {
 	getOwnershipLabel: (status: OwnershipStatus | string) => string;
 	getMediaLabel: (media: WorkMedia | string) => string;
 	getPaceLabel: (pace: WorkPace | string) => string;
+	monthShortNames: string[];
+	monthLongNames: string[];
 }
 
 function buildContextValue(
@@ -65,6 +69,8 @@ function buildContextValue(
 		getOwnershipLabel: (s) => getOwnershipLabel(s, locale),
 		getMediaLabel: (m) => getMediaLabel(m, locale),
 		getPaceLabel: (p) => getPaceLabel(p, locale),
+		monthShortNames: getMonthShortNames(locale),
+		monthLongNames: getMonthLongNames(locale),
 	};
 }
 

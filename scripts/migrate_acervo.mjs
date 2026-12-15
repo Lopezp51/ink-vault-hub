@@ -399,6 +399,7 @@ function migrateWork(w, coversOutDir) {
 		type: "obra",
 		titulo: w.basename,
 		tipo_obra: w.tipoObra,
+		revisado: false,
 		serie: w.serie,
 		volume: w.volume,
 		colecoes: w.colecoes,
