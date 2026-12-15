@@ -31,7 +31,7 @@ const SecretField: React.FC<{
 	placeholder: string;
 	onChange: (value: string) => void;
 }> = ({ label, value, placeholder, onChange }) => {
-	const { t } = useI18n();
+	const { t, L } = useI18n();
 	const [visible, setVisible] = useState(false);
 
 	return (
@@ -74,7 +74,7 @@ const SettingsInner: React.FC<{
 	updateSettings: (patch: Partial<InkVaultSettings>) => Promise<void>;
 	initialTab: SettingsTabId;
 }> = ({ plugin, settings, updateSettings, initialTab }) => {
-	const { t } = useI18n();
+	const { t, L } = useI18n();
 	const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
 	const [testing, setTesting] = useState<Record<string, boolean>>({});
 	const [results, setResults] = useState<Record<string, ConnectionTestResult | null>>({});
@@ -274,6 +274,25 @@ const SettingsInner: React.FC<{
 				<div className="ivh-setting-item">
 					<div className="ivh-setting-info">
 						<div className="ivh-setting-name">
+							{L("Abrir o Hub na Vitrine", "Open Hub in Showcase")}
+						</div>
+						<div className="ivh-setting-desc">
+							{L(
+								"Quando ativado, o Ink Vault Hub abre diretamente na aba Vitrine ao invés da Biblioteca.",
+								"When enabled, Ink Vault Hub opens directly on the Showcase tab instead of Library."
+							)}
+						</div>
+					</div>
+					<input
+						type="checkbox"
+						checked={settings.openInShowcase}
+						onChange={(e) => void patchAndSave({ openInShowcase: e.target.checked })}
+					/>
+				</div>
+
+				<div className="ivh-setting-item">
+					<div className="ivh-setting-info">
+						<div className="ivh-setting-name">
 							{t("settings.general.heroHeight.label")} ({settings.modalHeroHeightPx}px)
 						</div>
 						<div className="ivh-setting-desc">
@@ -288,6 +307,81 @@ const SettingsInner: React.FC<{
 						value={settings.modalHeroHeightPx}
 						onChange={(e) =>
 							void patchAndSave({ modalHeroHeightPx: Number(e.target.value) })
+						}
+					/>
+				</div>
+			</div>
+
+			<div className="ivh-card">
+				<h3 className="ivh-card-title">🎯 {t("settings.general.section.goals")}</h3>
+				<div className="ivh-setting-item">
+					<div className="ivh-setting-info">
+						<div className="ivh-setting-name">{t("settings.general.goalPagesMonth")}</div>
+					</div>
+					<input
+						type="number"
+						min={1}
+						step={50}
+						className="ivh-input ivh-input-sm"
+						value={settings.goalPagesMonth}
+						onChange={(e) =>
+							void patchAndSave({
+								goalPagesMonth: Math.max(1, Number(e.target.value) || 1),
+							})
+						}
+					/>
+				</div>
+
+				<div className="ivh-setting-item">
+					<div className="ivh-setting-info">
+						<div className="ivh-setting-name">{t("settings.general.goalTitlesMonth")}</div>
+					</div>
+					<input
+						type="number"
+						min={1}
+						step={1}
+						className="ivh-input ivh-input-sm"
+						value={settings.goalTitlesMonth}
+						onChange={(e) =>
+							void patchAndSave({
+								goalTitlesMonth: Math.max(1, Number(e.target.value) || 1),
+							})
+						}
+					/>
+				</div>
+
+				<div className="ivh-setting-item">
+					<div className="ivh-setting-info">
+						<div className="ivh-setting-name">{t("settings.general.goalPagesYear")}</div>
+					</div>
+					<input
+						type="number"
+						min={1}
+						step={500}
+						className="ivh-input ivh-input-sm"
+						value={settings.goalPagesYear}
+						onChange={(e) =>
+							void patchAndSave({
+								goalPagesYear: Math.max(1, Number(e.target.value) || 1),
+							})
+						}
+					/>
+				</div>
+
+				<div className="ivh-setting-item">
+					<div className="ivh-setting-info">
+						<div className="ivh-setting-name">{t("settings.general.goalTitlesYear")}</div>
+					</div>
+					<input
+						type="number"
+						min={1}
+						step={5}
+						className="ivh-input ivh-input-sm"
+						value={settings.goalTitlesYear}
+						onChange={(e) =>
+							void patchAndSave({
+								goalTitlesYear: Math.max(1, Number(e.target.value) || 1),
+							})
 						}
 					/>
 				</div>

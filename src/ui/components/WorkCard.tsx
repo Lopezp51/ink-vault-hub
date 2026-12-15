@@ -5,6 +5,7 @@ import {
 	READING_STATUS_COLORS,
 } from "../../data/publishersAndTypes";
 import type { InkVaultSettings, ViewMode, WorkRecord } from "../../types/work";
+import { StarRating } from "./StarRating";
 
 interface WorkCardProps {
 	work: WorkRecord;
@@ -100,7 +101,7 @@ export const WorkCard: React.FC<WorkCardProps> = React.memo(
 						{work.paginas ? `${work.paginaAtual}/${work.paginas}` : "—"}
 					</div>
 					<div className="ivh-list-cell ivh-num-cell">
-						{work.nota !== null ? `★ ${work.nota}` : "—"}
+						{work.nota !== null ? <StarRating rating={work.nota} size="xs" /> : "—"}
 					</div>
 					<div className="ivh-list-cell ivh-num-cell">
 						{work.valorPago !== null && work.valorPago > 0
@@ -182,7 +183,9 @@ export const WorkCard: React.FC<WorkCardProps> = React.memo(
 								</span>
 							) : null}
 							{work.nota !== null ? (
-								<span className="ivh-star-pill">★ {work.nota}</span>
+								<span className="ivh-star-pill">
+									<StarRating rating={work.nota} size="xs" />
+								</span>
 							) : null}
 						</div>
 						{showProgress ? (
@@ -263,9 +266,6 @@ export const WorkCard: React.FC<WorkCardProps> = React.memo(
 					</div>
 
 					<div className="ivh-poster-top-right">
-						{settings.showRatingBadge && work.nota !== null ? (
-							<span className="ivh-poster-rating">★ {work.nota}</span>
-						) : null}
 						{settings.showFavoriteBadge ? (
 							<button
 								type="button"
@@ -312,6 +312,12 @@ export const WorkCard: React.FC<WorkCardProps> = React.memo(
 									: ""}
 							</span>
 						</div>
+
+						{settings.showRatingBadge && work.nota !== null ? (
+							<div className="ivh-overlay-stars">
+								<StarRating rating={work.nota} size="xs" />
+							</div>
+						) : null}
 
 						{showProgress ? (
 							<div className="ivh-overlay-progress">

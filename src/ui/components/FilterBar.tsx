@@ -181,6 +181,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 							>
 								<option value="title-asc">{t("hub.sort.titleAsc")}</option>
 								<option value="title-desc">{t("hub.sort.titleDesc")}</option>
+								<option value="volume-asc">{t("hub.sort.volumeAsc")}</option>
 								<option value="rating-desc">{t("hub.sort.ratingDesc")}</option>
 								<option value="last-read-desc">{t("hub.sort.lastReadDesc")}</option>
 								<option value="pub-desc">{t("hub.sort.pubDesc")}</option>
@@ -468,6 +469,19 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 									}
 								>
 									{t("hub.filter.onlyMissingRating")}
+								</button>
+								<button
+									type="button"
+									className={`ivh-chip ${
+										filters.onlyUnreviewed ? "is-active" : ""
+									}`}
+									onClick={() =>
+										onFiltersChange({
+											onlyUnreviewed: !filters.onlyUnreviewed,
+										})
+									}
+								>
+									{t("hub.filter.onlyUnreviewed")}
 								</button>
 							</div>
 						</div>
