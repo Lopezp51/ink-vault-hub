@@ -1,0 +1,2019 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useI18n } from "../../i18n/react";
+import {
+	OWNERSHIP_STATUSES,
+	OWNERSHIP_STATUS_COLORS,
+	READING_STATUSES,
+	READING_STATUS_COLORS,
+	WORK_FORMATS,
+	WORK_TYPES,
+} from "../../data/publishersAndTypes";
+import { resolveDynamicAccent } from "../../data/publisherTheme";
+import { workRecordToEditable } from "../../data/workWriter";
+import {
+	getLatestReadingDate,
+	getLocalTodayIso,
+	type ReadingLogEntry,
+} from "../../data/readingLog";
+import type {
+	CanonicalWorkType,
+	HeroFitMode,
+	OwnershipStatus,
+	ReadingStatus,
+	WorkEditableFields,
+	WorkMedia,
+	WorkPace,
+	WorkRecord,
+} from "../../types/work";
+
+type EditTabId = "general" | "edition" | "ownership" | "media";
+
+const RATING_STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+
+export function createEmptyWorkDraft(): WorkEditableFields {
+	return {
+		titulo: "",
+		tipoObra: "HQ",
+		serie: "",
+		volume: "",
+		totalVolumesSerie: null,
+		colecoes: [],
+		universo: "",
+		autores: [],
+		roteiro: [],
+		arte: [],
+		cores: [],
+		tradutor: [],
+		editora: [],
+		seloOriginal: [],
+		formato: "",
+		midia: "Física",
+		paginas: null,
+		isbn: "",
+		edicoesOriginais: "",
+		dataPublicacao: "",
+		idiomaEdicao: "PT-BR",
+		posse: "Na Estante",
+		emprestadoPara: "",
+		pegarEmPromocao: false,
+		planejoPegarEm: "",
+		assinatura: false,
+		loja: "",
+		valorCapa: null,
+		valorPago: null,
+		dataCompra: "",
+		dataEntrega: "",
+		ensacadoEm: "",
+		localizacao: "",
+		statusLeitura: "Não Iniciado",
+		paginaAtual: 0,
+		dataInicio: "",
+		dataFim: "",
+		ultimaLeitura: "",
+		vezesLido: 0,
+		nota: null,
+		favorito: false,
+		generos: [],
+		moods: [],
+		ritmo: "",
+		caderno: false,
+		cover: "",
+		hero: "",
+		heroPosition: 50,
+		heroFit: "cover",
+		arquivoLeitura: "",
+		galeria: [],
+		listas: [],
+		tags: [],
+		observacoes: "",
+	};
+}
+
+function parseCsv(val: string): string[] {
+	return val
+		.split(",")
+		.map((s) => s.trim())
+		.filter(Boolean);
+}
+
+/**
+ * Interactive 5-star widget supporting 0.5-star increments directly inside the KPI card.
+ */
+const InlineStarRating: React.FC<{
+	value: number | null;
+	onChange: (next: number | null) => void;
+	labelClear: string;
+	hint: string;
+}> = ({ value, onChange, labelClear, hint }) => {
+	const [hoverVal, setHoverVal] = useState<number | null>(null);
+	const display = hoverVal ?? value ?? 0;
+
+	return (
+		<div
+			className="ivh-inline-stars-wrap"
+			onMouseLeave={() => setHoverVal(null)}
+			title={hint}
+		>
+			<div className="ivh-inline-stars" role="radiogroup" aria-label={hint}>
+				{[1, 2, 3, 4, 5].map((star) => {
+					const fill =
+						display >= star ? "full" : display >= star - 0.5 ? "half" : "empty";
+					return (
+						<span key={star} className={`ivh-star-slot is-${fill}`}>
+							<button
+								type="button"
+								className="ivh-star-half-hit is-left"
+								aria-label={`${star - 0.5} / 5`}
+								onMouseEnter={() => setHoverVal(star - 0.5)}
+								onClick={() =>
+									onChange(value === star - 0.5 ? null : star - 0.5)
+								}
+							/>
+							<button
+								type="button"
+								className="ivh-star-half-hit is-right"
+								aria-label={`${star} / 5`}
+								onMouseEnter={() => setHoverVal(star)}
+								onClick={() => onChange(value === star ? null : star)}
+							/>
+							<svg
+								viewBox="0 0 24 24"
+								className="ivh-star-svg"
+								aria-hidden="true"
+							>
+								<defs>
+									<linearGradient id={`ivh-half-${star}`}>
+										<stop offset="50%" stopColor="#fbbf24" />
+										<stop offset="50%" stopColor="rgba(148,163,184,0.28)" />
+									</linearGradient>
+								</defs>
+								<path
+									d="M12 2.4l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.3l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.4z"
+									fill={
+										fill === "full"
+											? "#fbbf24"
+											: fill === "half"
+												? `url(#ivh-half-${star})`
+												: "rgba(148,163,184,0.26)"
+									}
+								/>
+							</svg>
+						</span>
+					);
+				})}
+			</div>
+			{value !== null ? (
+				<button
+					type="button"
+					className="ivh-star-clear"
+					title={labelClear}
+					onClick={() => onChange(null)}
+				>
+					×
+				</button>
+			) : null}
+		</div>
+	);
+};
+
+interface WorkDetailModalProps {
+	work: WorkRecord | null;
+	isCreateMode?: boolean;
+	defaultAccent: string;
+	dynamicThemeEnabled: boolean;
+	modalHeroHeightPx: number;
+	onClose: () => void;
+	onSave: (fields: WorkEditableFields, existingPath?: string) => Promise<void>;
+	onToggleFavorite?: (work: WorkRecord) => Promise<void>;
+	onQuickRate?: (work: WorkRecord, nextRating: number | null) => Promise<void>;
+	onLoadReadingLog?: (filePath: string) => Promise<ReadingLogEntry[]>;
+	onAddReadingLog?: (
+		work: WorkRecord,
+		entry: { date: string; page: number | null; obs: string }
+	) => Promise<ReadingLogEntry[]>;
+	onDeleteReadingLog?: (work: WorkRecord, rawLine: string) => Promise<ReadingLogEntry[]>;
+	onOpenNote?: (filePath: string) => void;
+	onFilterBySeries?: (series: string) => void;
+	onFilterByCollection?: (collection: string) => void;
+	onFilterByCreator?: (creator: string) => void;
+}
+
+export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
+	work,
+	isCreateMode = false,
+	defaultAccent,
+	dynamicThemeEnabled,
+	modalHeroHeightPx,
+	onClose,
+	onSave,
+	onToggleFavorite,
+	onQuickRate,
+	onLoadReadingLog,
+	onAddReadingLog,
+	onDeleteReadingLog,
+	onOpenNote,
+	onFilterBySeries,
+	onFilterByCollection,
+	onFilterByCreator,
+}) => {
+	const {
+		t,
+		L,
+		formatCurrency,
+		formatIsoDate,
+		getOwnershipLabel,
+		getReadingStatusLabel,
+		getMediaLabel,
+		getPaceLabel,
+		getWorkTypeLabel,
+	} = useI18n();
+
+	const [isEditing, setIsEditing] = useState(isCreateMode);
+	const [editTab, setEditTab] = useState<EditTabId>("general");
+	const [draft, setDraft] = useState<WorkEditableFields>(() =>
+		work ? workRecordToEditable(work) : createEmptyWorkDraft()
+	);
+	const [saving, setSaving] = useState(false);
+
+	// Inline Reading Log state
+	const [logEntries, setLogEntries] = useState<ReadingLogEntry[]>([]);
+	const [logPage, setLogPage] = useState<string>(() =>
+		work && work.paginaAtual > 0 ? String(work.paginaAtual) : ""
+	);
+	const [logDate, setLogDate] = useState<string>(() => getLocalTodayIso());
+	const [logObs, setLogObs] = useState<string>("");
+	const [loggingEntry, setLoggingEntry] = useState(false);
+	const [confirmDeleteLine, setConfirmDeleteLine] = useState<string | null>(null);
+	const [hasMoreLogScroll, setHasMoreLogScroll] = useState(false);
+	const timelineRef = useRef<HTMLDivElement | null>(null);
+
+	useEffect(() => {
+		setDraft(work ? workRecordToEditable(work) : createEmptyWorkDraft());
+		setLogPage(work && work.paginaAtual > 0 ? String(work.paginaAtual) : "");
+		setLogDate(getLocalTodayIso());
+		setLogObs("");
+		setConfirmDeleteLine(null);
+		setIsEditing(isCreateMode);
+		setEditTab("general");
+	}, [work?.filePath, isCreateMode]);
+
+	useEffect(() => {
+		let cancelled = false;
+		if (!work || isCreateMode || !onLoadReadingLog) {
+			setLogEntries([]);
+			return;
+		}
+		void onLoadReadingLog(work.filePath).then((entries) => {
+			if (!cancelled) setLogEntries(entries);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [work?.filePath, work?.mtime, isCreateMode, onLoadReadingLog]);
+
+	const syncScrollFade = useCallback(() => {
+		const el = timelineRef.current;
+		if (!el) {
+			setHasMoreLogScroll(false);
+			return;
+		}
+		const remaining = el.scrollHeight - el.scrollTop - el.clientHeight;
+		setHasMoreLogScroll(remaining > 8);
+	}, []);
+
+	useEffect(() => {
+		syncScrollFade();
+		const id = window.setTimeout(syncScrollFade, 60);
+		return () => window.clearTimeout(id);
+	}, [logEntries, isEditing, syncScrollFade]);
+
+	useEffect(() => {
+		if (!confirmDeleteLine) return;
+		const timer = window.setTimeout(() => setConfirmDeleteLine(null), 4500);
+		return () => window.clearTimeout(timer);
+	}, [confirmDeleteLine]);
+
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "Escape") {
+				if (confirmDeleteLine) {
+					setConfirmDeleteLine(null);
+				} else {
+					onClose();
+				}
+			}
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [onClose, confirmDeleteLine]);
+
+	const modalAccent = useMemo(() => {
+		const primaryPub = work?.seloOriginal[0] ?? work?.editora[0] ?? null;
+		const wtId = work?.workTypeId ?? "all";
+		return resolveDynamicAccent(dynamicThemeEnabled, defaultAccent, wtId, primaryPub);
+	}, [work, dynamicThemeEnabled, defaultAccent]);
+
+	const modalStyle = useMemo(
+		() =>
+			({
+				["--ivh-accent" as string]: modalAccent.accent,
+				["--ivh-accent-fg" as string]: modalAccent.accentFg,
+				["--ivh-accent-soft" as string]: `color-mix(in srgb, ${modalAccent.accent} 16%, transparent)`,
+				["--ivh-accent-border" as string]: `color-mix(in srgb, ${modalAccent.accent} 44%, transparent)`,
+			}) as React.CSSProperties,
+		[modalAccent]
+	);
+
+	// Deduplicate collections against serie
+	const distinctCollections = useMemo(() => {
+		if (!work) return [];
+		const sNorm = work.serie.trim().toLowerCase();
+		return work.colecoes.filter((c) => c.trim().toLowerCase() !== sNorm);
+	}, [work]);
+
+	const effectiveLastRead = useMemo(() => {
+		if (!work) return "";
+		return getLatestReadingDate(work.ultimaLeitura, logEntries);
+	}, [work, logEntries]);
+
+	const savingsInfo = useMemo(() => {
+		if (!work || !work.valorCapa || !work.valorPago || work.valorCapa <= work.valorPago) {
+			return null;
+		}
+		const saved = work.valorCapa - work.valorPago;
+		const pct = Math.round((saved / work.valorCapa) * 100);
+		return { saved, pct };
+	}, [work]);
+
+	const handleSave = async () => {
+		if (!draft.titulo.trim()) return;
+		setSaving(true);
+		try {
+			await onSave(draft, work?.filePath);
+			if (isCreateMode) {
+				onClose();
+			} else {
+				setIsEditing(false);
+			}
+		} finally {
+			setSaving(false);
+		}
+	};
+
+	const handleSubmitReadingLog = async (markFinished = false) => {
+		if (!work || !onAddReadingLog) return;
+		const parsedPage = markFinished
+			? work.paginas ?? (logPage ? Number(logPage) : null)
+			: logPage.trim() !== ""
+				? Number(logPage)
+				: null;
+
+		if (parsedPage === null && !logObs.trim()) return;
+
+		setLoggingEntry(true);
+		try {
+			const updated = await onAddReadingLog(work, {
+				date: logDate || getLocalTodayIso(),
+				page: parsedPage !== null && Number.isFinite(parsedPage) ? parsedPage : null,
+				obs: logObs.trim(),
+			});
+			setLogEntries(updated);
+			setLogObs("");
+			if (parsedPage !== null) setLogPage(String(parsedPage));
+			if (timelineRef.current) timelineRef.current.scrollTop = 0;
+		} finally {
+			setLoggingEntry(false);
+		}
+	};
+
+	const handleConfirmDeleteLog = async (rawLine: string) => {
+		if (!work || !onDeleteReadingLog) return;
+		const updated = await onDeleteReadingLog(work, rawLine);
+		setLogEntries(updated);
+		setConfirmDeleteLine(null);
+	};
+
+	const hasCustomHero = Boolean(work?.heroUrl);
+	const heroImage = work?.heroUrl ?? work?.coverUrl ?? null;
+	const activeHeroPosition = isEditing ? draft.heroPosition : work?.heroPosition ?? 50;
+	const activeHeroFit = isEditing ? draft.heroFit : work?.heroFit ?? "cover";
+	const resolvedHeroHeight = isEditing
+		? 106
+		: hasCustomHero
+			? modalHeroHeightPx
+			: 124;
+	const breadcrumbParts = work
+		? [
+				getWorkTypeLabel(work.workTypeId),
+				...work.allPublishers.slice(0, 2),
+				work.dataPublicacao ? formatIsoDate(work.dataPublicacao) : "",
+			].filter(Boolean)
+		: [];
+	const subtitleParts = work
+		? [
+				work.serie ? `${work.serie}${work.volume ? ` #${work.volume}` : ""}` : "",
+				work.allCreators.slice(0, 3).join(", "),
+			].filter(Boolean)
+		: [];
+
+	const hasCollectionCardData = Boolean(
+		work &&
+			(work.valorPago ||
+				work.valorCapa ||
+				work.loja ||
+				work.ensacadoEm ||
+				work.localizacao ||
+				work.emprestadoPara)
+	);
+
+	return (
+		<div className="ivh-modal-backdrop" onClick={onClose}>
+			<div
+				className="ivh-modal ivh-modal-studio"
+				style={modalStyle}
+				onClick={(e) => e.stopPropagation()}
+			>
+				{/* Cinematic Hero Header (compact atmospheric when cover-only, full height when custom HD hero) */}
+				<div
+					className={`ivh-modal-hero ${isEditing ? "is-compact" : ""} ${
+						hasCustomHero ? "has-custom-hero" : "is-cover-only"
+					}`}
+					style={{ minHeight: `${resolvedHeroHeight}px` }}
+				>
+					{heroImage ? (
+						<img
+							src={heroImage}
+							alt=""
+							className={`ivh-modal-hero-bg ${work?.heroUrl ? "is-hd" : "is-blur"} ${
+								activeHeroFit === "contain" ? "is-contain" : ""
+							}`}
+							style={{
+								objectPosition: `center ${activeHeroPosition}%`,
+							}}
+						/>
+					) : null}
+					<div className="ivh-modal-hero-scrim" />
+
+					<div className="ivh-modal-hero-top">
+						<div className="ivh-modal-breadcrumb">
+							{isCreateMode
+								? L("Nova Obra · Ink Vault", "New Work · Ink Vault")
+								: breadcrumbParts.join("  /  ")}
+						</div>
+						<div className="ivh-modal-actions">
+							{!isCreateMode && work && onOpenNote ? (
+								<button
+									type="button"
+									className="ivh-hero-btn"
+									onClick={() => onOpenNote(work.filePath)}
+								>
+									{t("modal.openNote")}
+								</button>
+							) : null}
+							{!isEditing ? (
+								<button
+									type="button"
+									className="ivh-hero-btn ivh-hero-btn-accent"
+									onClick={() => setIsEditing(true)}
+								>
+									✎ {t("modal.edit")}
+								</button>
+							) : (
+								<>
+									<button
+										type="button"
+										className="ivh-hero-btn"
+										onClick={() => {
+											if (isCreateMode) {
+												onClose();
+											} else {
+												if (work) setDraft(workRecordToEditable(work));
+												setIsEditing(false);
+											}
+										}}
+									>
+										{t("modal.cancel")}
+									</button>
+									<button
+										type="button"
+										className="ivh-hero-btn ivh-hero-btn-accent"
+										disabled={saving || !draft.titulo.trim()}
+										onClick={() => void handleSave()}
+									>
+										✓ {t("modal.save")}
+									</button>
+								</>
+							)}
+							<button
+								type="button"
+								className="ivh-hero-btn ivh-hero-close"
+								onClick={onClose}
+								aria-label={t("modal.close")}
+							>
+								×
+							</button>
+						</div>
+					</div>
+
+					<div className="ivh-modal-hero-bottom">
+						<div className="ivh-modal-hero-titles">
+							<h2 className="ivh-modal-hero-title">
+								{isCreateMode
+									? L("Nova Obra", "New Work")
+									: work?.titulo ?? draft.titulo}
+							</h2>
+							{!isCreateMode && subtitleParts.length > 0 ? (
+								<div className="ivh-modal-hero-sub">
+									{subtitleParts.join(" · ")}
+								</div>
+							) : null}
+						</div>
+
+						{!isCreateMode && work ? (
+							<div className="ivh-modal-hero-badges">
+								<span
+									className="ivh-dot-pill ivh-hero-status"
+									style={{
+										["--pill-color" as string]:
+											READING_STATUS_COLORS[work.statusLeitura],
+									}}
+								>
+									{getReadingStatusLabel(work.statusLeitura)}
+								</span>
+								{work.nota !== null ? (
+									<span className="ivh-hero-rating">★ {work.nota} / 5</span>
+								) : null}
+							</div>
+						) : null}
+					</div>
+				</div>
+
+				{/* Body */}
+				<div className="ivh-modal-body">
+					{!isEditing && work ? (
+						<div className="ivh-studio-grid">
+							{/* LEFT COLUMN — CLEAN FRAMELESS POSTER & QUICK STATUS */}
+							<aside className="ivh-studio-left">
+								<div className="ivh-poster-showcase">
+									{work.coverUrl ? (
+										<img
+											src={work.coverUrl}
+											alt={work.titulo}
+											className="ivh-studio-poster"
+										/>
+									) : (
+										<div className="ivh-studio-poster ivh-cover-fallback">
+											<span className="ivh-fallback-type">
+												{getWorkTypeLabel(work.workTypeId)}
+											</span>
+											<span className="ivh-fallback-title">
+												{work.titulo}
+											</span>
+										</div>
+									)}
+								</div>
+
+								<div className="ivh-panel-box ivh-quick-toggles">
+									<button
+										type="button"
+										className={`ivh-toggle-tile ${
+											work.favorito ? "is-fav-on" : ""
+										}`}
+										onClick={() => void onToggleFavorite?.(work)}
+									>
+										<span className="ivh-tile-icon">♥</span>
+										<div>
+											<strong>{L("Favorito", "Favorite")}</strong>
+											<span>
+												{work.favorito
+													? L("Marcado na coleção", "Marked as favorite")
+													: L("Clique para favoritar", "Click to favorite")}
+											</span>
+										</div>
+									</button>
+
+									<div className="ivh-toggle-tile is-static">
+										<span
+											className="ivh-tile-dot"
+											style={{
+												background: OWNERSHIP_STATUS_COLORS[work.posse],
+											}}
+										/>
+										<div>
+											<strong>{getOwnershipLabel(work.posse)}</strong>
+											<span>
+												{work.assinatura
+													? L("Via assinatura", "Subscription")
+													: work.pegarEmPromocao
+														? L("Alerta de promoção", "On-sale watch")
+														: getMediaLabel(work.midia)}
+											</span>
+										</div>
+									</div>
+
+									<div className="ivh-left-chips">
+										<span className="ivh-neutral-pill">
+											{getMediaLabel(work.midia)}
+										</span>
+										{work.formato ? (
+											<span className="ivh-neutral-pill">{work.formato}</span>
+										) : null}
+										{work.vezesLido > 1 ? (
+											<span className="ivh-neutral-pill">
+												{t("modal.rereads", { count: work.vezesLido })}
+											</span>
+										) : null}
+									</div>
+								</div>
+							</aside>
+
+							{/* CENTER COLUMN — KPIs, INLINE READING LOG, DATES & NOTES */}
+							<section className="ivh-studio-center">
+								{/* Top 3 KPI Row (Zero Duplication) */}
+								<div className="ivh-studio-kpis">
+									<div className="ivh-panel-box ivh-kpi-card">
+										<div className="ivh-kpi-kicker-row">
+											<span className="ivh-panel-kicker">
+												{L("SUA AVALIAÇÃO", "YOUR RATING")}
+											</span>
+											<span
+												className={`ivh-kpi-rating-num ${
+													work.nota === null ? "is-empty" : ""
+												}`}
+											>
+												{work.nota !== null
+													? `★ ${work.nota} / 5`
+													: t("modal.noRating")}
+											</span>
+										</div>
+										<InlineStarRating
+											value={work.nota}
+											onChange={(next) => void onQuickRate?.(work, next)}
+											labelClear={L("Remover nota", "Clear rating")}
+											hint={L(
+												"Clique nas estrelas para avaliar (suporta meia estrela)",
+												"Click stars to rate (half-stars supported)"
+											)}
+										/>
+									</div>
+
+									<div className="ivh-panel-box ivh-kpi-card">
+										<div className="ivh-kpi-kicker-row">
+											<span className="ivh-panel-kicker">
+												{L("PROGRESSO DE LEITURA", "READING PROGRESS")}
+											</span>
+											<span
+												className="ivh-kpi-pct"
+												style={{
+													color: READING_STATUS_COLORS[work.statusLeitura],
+												}}
+											>
+												{work.paginas
+													? `${work.readProgressPct}%`
+													: getReadingStatusLabel(work.statusLeitura)}
+											</span>
+										</div>
+										<div className="ivh-kpi-value">
+											{work.paginas ? (
+												<>
+													{work.paginaAtual}
+													<small> / {work.paginas} págs</small>
+												</>
+											) : (
+												<span className="ivh-kpi-muted">
+													{getReadingStatusLabel(work.statusLeitura)}
+												</span>
+											)}
+										</div>
+										<div className="ivh-kpi-bar">
+											<div
+												className="ivh-kpi-bar-fill"
+												style={{ width: `${work.readProgressPct}%` }}
+											/>
+										</div>
+									</div>
+
+									<div className="ivh-panel-box ivh-kpi-card">
+										<div className="ivh-kpi-kicker-row">
+											<span className="ivh-panel-kicker">
+												{L("ATIVIDADE", "ACTIVITY")}
+											</span>
+											{work.vezesLido > 0 ? (
+												<span className="ivh-kpi-badge">
+													{t("modal.rereads", { count: work.vezesLido })}
+												</span>
+											) : null}
+										</div>
+										<div className="ivh-kpi-value ivh-kpi-activity">
+											{logEntries.length}{" "}
+											<small>
+												{logEntries.length === 1
+													? L("registro", "entry")
+													: L("registros", "entries")}
+											</small>
+										</div>
+										<div className="ivh-kpi-sub">
+											{effectiveLastRead
+												? `${L("Última:", "Last:")} ${formatIsoDate(
+														effectiveLastRead
+													)}`
+												: L("Nenhuma sessão registrada", "No sessions yet")}
+										</div>
+									</div>
+								</div>
+
+								{/* INLINE READING LOG & COMMENT COMPOSER */}
+								<div className="ivh-panel-box ivh-log-panel">
+									<div className="ivh-log-header">
+										<div className="ivh-panel-kicker">
+											📖 {L("DIÁRIO & LOG DE LEITURA", "READING LOG & NOTES")}
+										</div>
+										<span className="ivh-log-count">
+											{logEntries.length}{" "}
+											{logEntries.length === 1
+												? L("registro", "entry")
+												: L("registros", "entries")}
+										</span>
+									</div>
+
+									<div className="ivh-log-composer">
+										<div className="ivh-log-composer-top">
+											<label className="ivh-log-mini-field">
+												<span>{L("Até a pág.", "Up to page")}</span>
+												<input
+													type="number"
+													min={0}
+													max={work.paginas ?? 99999}
+													className="ivh-input ivh-input-page"
+													placeholder={
+														work.paginas ? `0–${work.paginas}` : "0"
+													}
+													value={logPage}
+													onChange={(e) => setLogPage(e.target.value)}
+												/>
+											</label>
+
+											<label className="ivh-log-mini-field">
+												<span>{L("Data", "Date")}</span>
+												<input
+													type="date"
+													className="ivh-input ivh-input-date"
+													value={logDate}
+													onChange={(e) => setLogDate(e.target.value)}
+												/>
+											</label>
+
+											<div className="ivh-log-composer-btns">
+												<button
+													type="button"
+													className="ivh-btn ivh-btn-primary ivh-btn-strong"
+													disabled={
+														loggingEntry ||
+														(!logPage.trim() && !logObs.trim())
+													}
+													onClick={() => void handleSubmitReadingLog(false)}
+												>
+													+ {L("Registrar log", "Add log")}
+												</button>
+												{work.statusLeitura !== "Lido" && work.paginas ? (
+													<button
+														type="button"
+														className="ivh-btn ivh-btn-ghost"
+														disabled={loggingEntry}
+														title={L(
+															"Registrar na última página e marcar como Lido",
+															"Log final page and mark as Read"
+														)}
+														onClick={() =>
+															void handleSubmitReadingLog(true)
+														}
+													>
+														✓ {L("Finalizar", "Finish")} ({work.paginas}p)
+													</button>
+												) : null}
+											</div>
+										</div>
+
+										<textarea
+											rows={2}
+											className="ivh-input ivh-log-textarea"
+											value={logObs}
+											placeholder={L(
+												"Anote o que achou até essa página, teorias, momentos marcantes ou citações... (Ctrl+Enter salva)",
+												"Jot down your thoughts up to this page, reactions, or favorite quotes... (Ctrl+Enter saves)"
+											)}
+											onChange={(e) => setLogObs(e.target.value)}
+											onKeyDown={(e) => {
+												if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+													e.preventDefault();
+													void handleSubmitReadingLog(false);
+												}
+											}}
+										/>
+									</div>
+
+									{logEntries.length > 0 ? (
+										<div className="ivh-log-timeline-wrap">
+											<div
+												ref={timelineRef}
+												className="ivh-log-timeline"
+												onScroll={syncScrollFade}
+											>
+												{logEntries.map((entry, idx) => {
+													const isConfirming =
+														confirmDeleteLine === entry.rawLine;
+													return (
+														<div
+															key={`${entry.date}-${entry.page}-${idx}`}
+															className="ivh-log-entry"
+														>
+															<div className="ivh-log-entry-meta">
+																<span className="ivh-log-date">
+																	{entry.date
+																		? formatIsoDate(entry.date)
+																		: "—"}
+																</span>
+																{entry.page !== null ? (
+																	<span className="ivh-log-page-pill">
+																		{L("pág.", "p.")} {entry.page}
+																		{work.paginas
+																			? ` / ${work.paginas}`
+																			: ""}
+																	</span>
+																) : null}
+
+																<div className="ivh-log-entry-actions">
+																	{isConfirming ? (
+																		<>
+																			<button
+																				type="button"
+																				className="ivh-log-confirm-btn"
+																				onClick={() =>
+																					void handleConfirmDeleteLog(
+																						entry.rawLine
+																					)
+																				}
+																			>
+																				{L(
+																					"Confirmar?",
+																					"Confirm?"
+																				)}
+																			</button>
+																			<button
+																				type="button"
+																				className="ivh-log-cancel-btn"
+																				onClick={() =>
+																					setConfirmDeleteLine(
+																						null
+																					)
+																				}
+																			>
+																				{L("Não", "No")}
+																			</button>
+																		</>
+																	) : (
+																		<button
+																			type="button"
+																			className="ivh-log-del"
+																			title={L(
+																				"Remover registro (pede confirmação)",
+																				"Delete entry (asks confirmation)"
+																			)}
+																			onClick={() =>
+																				setConfirmDeleteLine(
+																					entry.rawLine
+																				)
+																			}
+																		>
+																			×
+																		</button>
+																	)}
+																</div>
+															</div>
+															{entry.obs ? (
+																<p className="ivh-log-entry-obs">
+																	{entry.obs}
+																</p>
+															) : null}
+														</div>
+													);
+												})}
+											</div>
+											{hasMoreLogScroll ? (
+												<div className="ivh-log-scroll-fade" />
+											) : null}
+										</div>
+									) : (
+										<div className="ivh-log-empty">
+											{L(
+												"Nenhum registro ainda — anote a página e suas impressões acima para construir o histórico direto na nota.",
+												"No logs yet — enter a page and your impressions above to build your reading history directly in the note."
+											)}
+										</div>
+									)}
+								</div>
+
+								{/* Dates Strip */}
+								{work.dataPublicacao ||
+								work.dataCompra ||
+								work.dataEntrega ||
+								effectiveLastRead ? (
+									<div className="ivh-panel-box">
+										<div className="ivh-panel-kicker">
+											{L("HISTÓRICO & DATAS", "TIMELINE & DATES")}
+										</div>
+										<div className="ivh-dates-strip">
+											<div className="ivh-date-tile">
+												<span className="ivh-dt-dot is-purple" />
+												<small>{L("Publicação", "Published")}</small>
+												<strong>
+													{work.dataPublicacao
+														? formatIsoDate(work.dataPublicacao)
+														: "—"}
+												</strong>
+											</div>
+											<div className="ivh-date-tile">
+												<span className="ivh-dt-dot is-blue" />
+												<small>{L("Compra", "Purchased")}</small>
+												<strong>
+													{work.dataCompra
+														? formatIsoDate(work.dataCompra)
+														: "—"}
+												</strong>
+											</div>
+											<div className="ivh-date-tile">
+												<span className="ivh-dt-dot is-teal" />
+												<small>{L("Entrega", "Delivered")}</small>
+												<strong>
+													{work.dataEntrega
+														? formatIsoDate(work.dataEntrega)
+														: "—"}
+												</strong>
+											</div>
+											<div className="ivh-date-tile">
+												<span className="ivh-dt-dot is-green" />
+												<small>{L("Última leitura", "Last read")}</small>
+												<strong>
+													{effectiveLastRead
+														? formatIsoDate(effectiveLastRead)
+														: "—"}
+												</strong>
+											</div>
+										</div>
+									</div>
+								) : null}
+
+								{work.observacoes ? (
+									<div className="ivh-panel-box">
+										<div className="ivh-panel-kicker">
+											{L("OBSERVAÇÕES & SINOPSE", "NOTES & SYNOPSIS")}
+										</div>
+										<p className="ivh-modal-notes">{work.observacoes}</p>
+									</div>
+								) : null}
+							</section>
+
+							{/* RIGHT SIDEBAR — SERIES, CREATORS, EDITION, PURCHASE & TAGS (Balanced Height) */}
+							<aside className="ivh-studio-right">
+								{work.serie || distinctCollections.length > 0 ? (
+									<div className="ivh-panel-box">
+										<div className="ivh-panel-kicker">
+											{L("SÉRIE & SAGAS", "SERIES & SAGAS")}
+										</div>
+										<div className="ivh-series-stack">
+											{work.serie ? (
+												<button
+													type="button"
+													className="ivh-series-nav-link"
+													onClick={() => {
+														if (onFilterBySeries) {
+															onFilterBySeries(work.serie);
+														} else {
+															onClose();
+														}
+													}}
+												>
+													<div className="ivh-series-nav-text">
+														<span className="ivh-series-nav-title">
+															📚 {work.serie}
+														</span>
+														{work.volume ? (
+															<span className="ivh-series-nav-vol">
+																Vol. {work.volume}
+																{work.totalVolumesSerie
+																	? ` / ${work.totalVolumesSerie}`
+																	: ""}
+															</span>
+														) : null}
+													</div>
+													<span className="ivh-series-nav-arrow">↗</span>
+												</button>
+											) : null}
+
+											{distinctCollections.length > 0 ? (
+												<div className="ivh-side-chips">
+													{distinctCollections.map((col) => (
+														<button
+															key={col}
+															type="button"
+															className="ivh-collection-tag"
+															onClick={() => {
+																if (onFilterByCollection) {
+																	onFilterByCollection(col);
+																} else {
+																	onClose();
+																}
+															}}
+														>
+															#{col}
+														</button>
+													))}
+												</div>
+											) : null}
+										</div>
+									</div>
+								) : null}
+
+								{work.autores.length > 0 ||
+								work.roteiro.length > 0 ||
+								work.arte.length > 0 ||
+								work.cores.length > 0 ||
+								work.tradutor.length > 0 ? (
+									<div className="ivh-panel-box">
+										<div className="ivh-panel-kicker">
+											{L("EQUIPE CRIATIVA", "CREATORS")}
+										</div>
+										<div className="ivh-side-groups">
+											{[
+												{ label: L("Autores", "Authors"), list: work.autores },
+												{ label: L("Roteiro", "Writer"), list: work.roteiro },
+												{ label: L("Arte", "Artist"), list: work.arte },
+												{ label: L("Cores", "Colors"), list: work.cores },
+												{
+													label: L("Tradução", "Translator"),
+													list: work.tradutor,
+												},
+											]
+												.filter((g) => g.list.length > 0)
+												.map((g) => (
+													<div key={g.label} className="ivh-side-group">
+														<span className="ivh-side-label">
+															{g.label}
+														</span>
+														<div className="ivh-side-chips">
+															{g.list.map((name) => (
+																<button
+																	key={name}
+																	type="button"
+																	className="ivh-side-chip"
+																	onClick={() => {
+																		if (onFilterByCreator) {
+																			onFilterByCreator(name);
+																		} else {
+																			onClose();
+																		}
+																	}}
+																>
+																	{name}
+																</button>
+															))}
+														</div>
+													</div>
+												))}
+										</div>
+									</div>
+								) : null}
+
+								<div className="ivh-panel-box">
+									<div className="ivh-panel-kicker">
+										{L("EDITORA & EDIÇÃO", "PUBLISHER & EDITION")}
+									</div>
+									<div className="ivh-side-groups">
+										{work.seloOriginal.length > 0 ? (
+											<div className="ivh-side-group">
+												<span className="ivh-side-label">
+													{L("Selo Original", "Original Imprint")}
+												</span>
+												<div className="ivh-side-chips">
+													{work.seloOriginal.map((s) => (
+														<span key={s} className="ivh-neutral-pill">
+															{s}
+														</span>
+													))}
+												</div>
+											</div>
+										) : null}
+										{work.editora.length > 0 ? (
+											<div className="ivh-side-group">
+												<span className="ivh-side-label">
+													{L("Editora", "Publisher")}
+												</span>
+												<div className="ivh-side-chips">
+													{work.editora.map((ed) => (
+														<span key={ed} className="ivh-neutral-pill">
+															{ed}
+														</span>
+													))}
+												</div>
+											</div>
+										) : null}
+										{work.isbn ? (
+											<div className="ivh-side-group">
+												<span className="ivh-side-label">ISBN</span>
+												<strong className="ivh-side-val">{work.isbn}</strong>
+											</div>
+										) : null}
+										{work.edicoesOriginais ? (
+											<div className="ivh-side-group">
+												<span className="ivh-side-label">
+													{L("Edições originais", "Collected issues")}
+												</span>
+												<strong className="ivh-side-val">
+													{work.edicoesOriginais}
+												</strong>
+											</div>
+										) : null}
+										{work.ritmo ? (
+											<div className="ivh-side-group">
+												<span className="ivh-side-label">
+													{L("Ritmo", "Pace")}
+												</span>
+												<strong className="ivh-side-val">
+													{getPaceLabel(work.ritmo)}
+												</strong>
+											</div>
+										) : null}
+									</div>
+								</div>
+
+								{/* Moved here to balance Right vs Center column height */}
+								{hasCollectionCardData ? (
+									<div className="ivh-panel-box">
+										<div className="ivh-panel-kicker">
+											{L(
+												"COMPRA & CONSERVAÇÃO",
+												"PURCHASE & PRESERVATION"
+											)}
+										</div>
+										<div className="ivh-side-meta-list">
+											{work.valorPago !== null && work.valorPago > 0 ? (
+												<div className="ivh-side-meta-row">
+													<span>{L("Valor pago", "Paid")}</span>
+													<strong>
+														{formatCurrency(work.valorPago)}
+														{work.valorCapa && work.valorCapa > 0
+															? ` / ${formatCurrency(work.valorCapa)}`
+															: ""}
+													</strong>
+												</div>
+											) : null}
+											{savingsInfo ? (
+												<div className="ivh-side-meta-row">
+													<span>{L("Economia", "Savings")}</span>
+													<strong className="ivh-savings-text">
+														{t("modal.savings", {
+															amount: formatCurrency(
+																savingsInfo.saved
+															),
+															pct: savingsInfo.pct,
+														})}
+													</strong>
+												</div>
+											) : null}
+											{work.loja ? (
+												<div className="ivh-side-meta-row">
+													<span>{L("Loja", "Store")}</span>
+													<strong>{work.loja}</strong>
+												</div>
+											) : null}
+											{work.ensacadoEm ? (
+												<div className="ivh-side-meta-row">
+													<span>{L("Saquinho", "Bagged")}</span>
+													<strong>
+														{formatIsoDate(work.ensacadoEm)}
+													</strong>
+												</div>
+											) : null}
+											{work.localizacao ? (
+												<div className="ivh-side-meta-row">
+													<span>{L("Estante", "Shelf")}</span>
+													<strong>{work.localizacao}</strong>
+												</div>
+											) : null}
+											{work.emprestadoPara ? (
+												<div className="ivh-side-meta-row">
+													<span>{L("Empréstimo", "Loan")}</span>
+													<strong>{work.emprestadoPara}</strong>
+												</div>
+											) : null}
+										</div>
+									</div>
+								) : null}
+
+								{work.generos.length > 0 ||
+								work.moods.length > 0 ||
+								work.tags.length > 0 ? (
+									<div className="ivh-panel-box">
+										<div className="ivh-panel-kicker">
+											{L("GÊNEROS, MOODS & TAGS", "GENRES, MOODS & TAGS")}
+										</div>
+										<div className="ivh-side-chips">
+											{work.generos.map((g) => (
+												<span key={g} className="ivh-neutral-pill">
+													{g}
+												</span>
+											))}
+											{work.moods.map((m) => (
+												<span key={m} className="ivh-mood-pill">
+													✦ {m}
+												</span>
+											))}
+											{work.tags.map((tag) => (
+												<span key={tag} className="ivh-tag-chip">
+													#{tag}
+												</span>
+											))}
+										</div>
+									</div>
+								) : null}
+							</aside>
+						</div>
+					) : (
+						<div className="ivh-edit-layout">
+							<div className="ivh-edit-tabs">
+								{(["general", "edition", "ownership", "media"] as EditTabId[]).map(
+									(tab) => (
+										<button
+											key={tab}
+											type="button"
+											className={`ivh-tab-btn ${
+												editTab === tab ? "is-active" : ""
+											}`}
+											onClick={() => setEditTab(tab)}
+										>
+											{t(`modal.tab.${tab}` as const)}
+										</button>
+									)
+								)}
+							</div>
+
+							{editTab === "general" ? (
+								<div className="ivh-edit-sections">
+									<div className="ivh-edit-section">
+										<div className="ivh-panel-kicker">
+											{L("IDENTIDADE & SÉRIE", "IDENTITY & SERIES")}
+										</div>
+										<div className="ivh-form-grid">
+											<label className="ivh-form-field ivh-span-2">
+												<span>{L("Título *", "Title *")}</span>
+												<input
+													type="text"
+													className="ivh-input"
+													value={draft.titulo}
+													onChange={(e) =>
+														setDraft({ ...draft, titulo: e.target.value })
+													}
+												/>
+											</label>
+
+											<label className="ivh-form-field">
+												<span>{L("Tipo de Obra", "Work Type")}</span>
+												<select
+													className="ivh-select"
+													value={draft.tipoObra}
+													onChange={(e) =>
+														setDraft({
+															...draft,
+															tipoObra: e.target.value as CanonicalWorkType,
+														})
+													}
+												>
+													{WORK_TYPES.filter((w) => w.canonical).map((w) => (
+														<option key={w.id} value={w.canonical!}>
+															{getWorkTypeLabel(w.id)}
+														</option>
+													))}
+												</select>
+											</label>
+
+											<label className="ivh-form-field">
+												<span>{L("Status de Leitura", "Reading Status")}</span>
+												<select
+													className="ivh-select"
+													value={draft.statusLeitura}
+													onChange={(e) =>
+														setDraft({
+															...draft,
+															statusLeitura: e.target.value as ReadingStatus,
+														})
+													}
+												>
+													{READING_STATUSES.map((st) => (
+														<option key={st} value={st}>
+															{getReadingStatusLabel(st)}
+														</option>
+													))}
+												</select>
+											</label>
+
+											<label className="ivh-form-field">
+												<span>{L("Série", "Series")}</span>
+												<input
+													type="text"
+													className="ivh-input"
+													value={draft.serie}
+													onChange={(e) =>
+														setDraft({ ...draft, serie: e.target.value })
+													}
+												/>
+											</label>
+
+											<div className="ivh-form-row-2">
+												<label className="ivh-form-field">
+													<span>{L("Volume (ex: 1 ou 1-3)", "Volume")}</span>
+													<input
+														type="text"
+														className="ivh-input"
+														value={draft.volume}
+														onChange={(e) =>
+															setDraft({ ...draft, volume: e.target.value })
+														}
+													/>
+												</label>
+												<label className="ivh-form-field">
+													<span>{L("Total Vols. Série", "Total Series Vols.")}</span>
+													<input
+														type="number"
+														className="ivh-input"
+														value={draft.totalVolumesSerie ?? ""}
+														onChange={(e) =>
+															setDraft({
+																...draft,
+																totalVolumesSerie: e.target.value
+																	? Number(e.target.value)
+																	: null,
+															})
+														}
+													/>
+												</label>
+											</div>
+
+											<label className="ivh-form-field ivh-span-2">
+												<span>
+													{L(
+														"Coleções / Sagas (separadas por vírgula)",
+														"Collections / Sagas (comma-separated)"
+													)}
+												</span>
+												<input
+													type="text"
+													className="ivh-input"
+													value={draft.colecoes.join(", ")}
+													onChange={(e) =>
+														setDraft({
+															...draft,
+															colecoes: parseCsv(e.target.value),
+														})
+													}
+												/>
+											</label>
+										</div>
+									</div>
+
+									<div className="ivh-edit-section">
+										<div className="ivh-panel-kicker">
+											{L("AVALIAÇÃO, PROGRESSO & CLIMA", "RATING, PROGRESS & MOOD")}
+										</div>
+										<div className="ivh-form-grid">
+											<div className="ivh-form-field ivh-span-2">
+												<span>
+													{L("Avaliação (0 a 5 estrelas)", "Rating (0 to 5 stars)")}
+												</span>
+												<div className="ivh-rating-picker">
+													<button
+														type="button"
+														className={`ivh-rate-btn ${
+															draft.nota === null ? "is-active" : ""
+														}`}
+														onClick={() => setDraft({ ...draft, nota: null })}
+													>
+														—
+													</button>
+													{RATING_STEPS.map((r) => (
+														<button
+															key={r}
+															type="button"
+															className={`ivh-rate-btn ${
+																draft.nota === r ? "is-active" : ""
+															}`}
+															onClick={() => setDraft({ ...draft, nota: r })}
+														>
+															★ {r}
+														</button>
+													))}
+												</div>
+											</div>
+
+											<div className="ivh-form-row-2">
+												<label className="ivh-form-field">
+													<span>{L("Página Atual", "Current Page")}</span>
+													<input
+														type="number"
+														min={0}
+														className="ivh-input"
+														value={draft.paginaAtual}
+														onChange={(e) =>
+															setDraft({
+																...draft,
+																paginaAtual: Number(e.target.value) || 0,
+															})
+														}
+													/>
+												</label>
+												<label className="ivh-form-field">
+													<span>{L("Total de Páginas", "Total Pages")}</span>
+													<input
+														type="number"
+														min={0}
+														className="ivh-input"
+														value={draft.paginas ?? ""}
+														onChange={(e) =>
+															setDraft({
+																...draft,
+																paginas: e.target.value
+																	? Number(e.target.value)
+																	: null,
+															})
+														}
+													/>
+												</label>
+											</div>
+
+											<div className="ivh-form-row-2">
+												<label className="ivh-form-field">
+													<span>{L("Última Leitura", "Last Read")}</span>
+													<input
+														type="date"
+														className="ivh-input"
+														value={draft.ultimaLeitura}
+														onChange={(e) =>
+															setDraft({
+																...draft,
+																ultimaLeitura: e.target.value,
+															})
+														}
+													/>
+												</label>
+												<label className="ivh-form-field">
+													<span>{L("Vezes que li", "Times read")}</span>
+													<input
+														type="number"
+														min={0}
+														className="ivh-input"
+														value={draft.vezesLido}
+														onChange={(e) =>
+															setDraft({
+																...draft,
+																vezesLido: Number(e.target.value) || 0,
+															})
+														}
+													/>
+												</label>
+											</div>
+
+											<label className="ivh-form-field">
+												<span>{L("Moods / Clima (vírgula)", "Moods (comma)")}</span>
+												<input
+													type="text"
+													className="ivh-input"
+													value={draft.moods.join(", ")}
+													onChange={(e) =>
+														setDraft({
+															...draft,
+															moods: parseCsv(e.target.value),
+														})
+													}
+												/>
+											</label>
+
+											<label className="ivh-form-field">
+												<span>{L("Ritmo", "Pace")}</span>
+												<select
+													className="ivh-select"
+													value={draft.ritmo}
+													onChange={(e) =>
+														setDraft({
+															...draft,
+															ritmo: e.target.value as WorkPace,
+														})
+													}
+												>
+													<option value="">—</option>
+													<option value="Rápido">{getPaceLabel("Rápido")}</option>
+													<option value="Médio">{getPaceLabel("Médio")}</option>
+													<option value="Denso">{getPaceLabel("Denso")}</option>
+												</select>
+											</label>
+
+											<label className="ivh-check-inline ivh-span-2">
+												<input
+													type="checkbox"
+													checked={draft.favorito}
+													onChange={(e) =>
+														setDraft({ ...draft, favorito: e.target.checked })
+													}
+												/>
+												<span>♥ {L("Favorito", "Favorite")}</span>
+											</label>
+										</div>
+									</div>
+								</div>
+							) : null}
+
+							{editTab === "edition" ? (
+								<div className="ivh-edit-sections">
+									<div className="ivh-edit-section">
+										<div className="ivh-panel-kicker">
+											{L("EDITORA, FORMATO & CATALOGAÇÃO", "PUBLISHER, FORMAT & CATALOG")}
+										</div>
+										<div className="ivh-form-grid">
+									<label className="ivh-form-field">
+										<span>{L("Editora (vírgula)", "Publisher (comma)")}</span>
+										<input
+											type="text"
+											className="ivh-input"
+											value={draft.editora.join(", ")}
+											onChange={(e) =>
+												setDraft({
+													...draft,
+													editora: parseCsv(e.target.value),
+												})
+											}
+										/>
+									</label>
+									<label className="ivh-form-field">
+										<span>
+											{L(
+												"Selo Original (DC, Marvel...)",
+												"Original Imprint"
+											)}
+										</span>
+										<input
+											type="text"
+											className="ivh-input"
+											value={draft.seloOriginal.join(", ")}
+											onChange={(e) =>
+												setDraft({
+													...draft,
+													seloOriginal: parseCsv(e.target.value),
+												})
+											}
+										/>
+									</label>
+									<label className="ivh-form-field">
+										<span>{L("Formato", "Format")}</span>
+										<input
+											type="text"
+											list="ivh-formats-datalist"
+											className="ivh-input"
+											value={draft.formato}
+											onChange={(e) =>
+												setDraft({ ...draft, formato: e.target.value })
+											}
+										/>
+										<datalist id="ivh-formats-datalist">
+											{WORK_FORMATS.map((f) => (
+												<option key={f} value={f} />
+											))}
+										</datalist>
+									</label>
+									<label className="ivh-form-field">
+										<span>{L("Mídia", "Media")}</span>
+										<select
+											className="ivh-select"
+											value={draft.midia}
+											onChange={(e) =>
+												setDraft({
+													...draft,
+													midia: e.target.value as WorkMedia,
+												})
+											}
+										>
+											<option value="Física">{getMediaLabel("Física")}</option>
+											<option value="Digital">
+												{getMediaLabel("Digital")}
+											</option>
+										</select>
+									</label>
+									<label className="ivh-form-field">
+										<span>{L("Autores (Livros/Mangás)", "Authors")}</span>
+										<input
+											type="text"
+											className="ivh-input"
+											value={draft.autores.join(", ")}
+											onChange={(e) =>
+												setDraft({
+													...draft,
+													autores: parseCsv(e.target.value),
+												})
+											}
+										/>
+									</label>
+									<label className="ivh-form-field">
+										<span>{L("Roteiro (HQs)", "Writers")}</span>
+										<input
+											type="text"
+											className="ivh-input"
+											value={draft.roteiro.join(", ")}
+											onChange={(e) =>
+												setDraft({
+													...draft,
+													roteiro: parseCsv(e.target.value),
+												})
+											}
+										/>
+									</label>
+									<label className="ivh-form-field">
+										<span>{L("Arte", "Artists")}</span>
+										<input
+											type="text"
+											className="ivh-input"
+											value={draft.arte.join(", ")}
+											onChange={(e) =>
+												setDraft({
+													...draft,
+													arte: parseCsv(e.target.value),
+												})
+											}
+										/>
+									</label>
+									<label className="ivh-form-field">
+										<span>{L("Cores", "Colorists")}</span>
+										<input
+											type="text"
+											className="ivh-input"
+											value={draft.cores.join(", ")}
+											onChange={(e) =>
+												setDraft({
+													...draft,
+													cores: parseCsv(e.target.value),
+												})
+											}
+										/>
+									</label>
+									<label className="ivh-form-field">
+										<span>ISBN</span>
+										<input
+											type="text"
+											className="ivh-input"
+											value={draft.isbn}
+											onChange={(e) =>
+												setDraft({ ...draft, isbn: e.target.value })
+											}
+										/>
+									</label>
+									<label className="ivh-form-field">
+										<span>{L("Data de Publicação", "Publication Date")}</span>
+										<input
+											type="date"
+											className="ivh-input"
+											value={draft.dataPublicacao}
+											onChange={(e) =>
+												setDraft({
+													...draft,
+													dataPublicacao: e.target.value,
+												})
+											}
+										/>
+									</label>
+									<label className="ivh-form-field ivh-span-2">
+										<span>
+											{L(
+												"Edições originais coletadas (ex: Batman #1-6)",
+												"Collected original issues"
+											)}
+										</span>
+										<input
+											type="text"
+											className="ivh-input"
+											value={draft.edicoesOriginais}
+											onChange={(e) =>
+												setDraft({
+													...draft,
+													edicoesOriginais: e.target.value,
+												})
+											}
+										/>
+									</label>
+										</div>
+									</div>
+								</div>
+							) : null}
+
+							{editTab === "ownership" ? (
+								<div className="ivh-edit-sections">
+									<div className="ivh-edit-section">
+										<div className="ivh-panel-kicker">
+											{L("POSSE, COMPRA & CONSERVAÇÃO", "OWNERSHIP, PURCHASE & PRESERVATION")}
+										</div>
+										<div className="ivh-form-grid">
+									<label className="ivh-form-field">
+										<span>{L("Posse / Logística", "Ownership")}</span>
+										<select
+											className="ivh-select"
+											value={draft.posse}
+											onChange={(e) =>
+												setDraft({
+													...draft,
+													posse: e.target.value as OwnershipStatus,
+												})
+											}
+										>
+											{OWNERSHIP_STATUSES.map((st) => (
+												<option key={st} value={st}>
+													{getOwnershipLabel(st)}
+												</option>
+											))}
+										</select>
+									</label>
+									<label className="ivh-form-field">
+										<span>{L("Loja", "Store")}</span>
+										<input
+											type="text"
+											className="ivh-input"
+											value={draft.loja}
+											onChange={(e) =>
+												setDraft({ ...draft, loja: e.target.value })
+											}
+										/>
+									</label>
+									<label className="ivh-form-field">
+										<span>{L("Valor de Capa", "Cover Price")}</span>
+										<input
+											type="number"
+											step="0.01"
+											className="ivh-input"
+											value={draft.valorCapa ?? ""}
+											onChange={(e) =>
+												setDraft({
+													...draft,
+													valorCapa: e.target.value
+														? Number(e.target.value)
+														: null,
+												})
+											}
+										/>
+									</label>
+									<label className="ivh-form-field">
+										<span>{L("Valor Pago", "Price Paid")}</span>
+										<input
+											type="number"
+											step="0.01"
+											className="ivh-input"
+											value={draft.valorPago ?? ""}
+											onChange={(e) =>
+												setDraft({
+													...draft,
+													valorPago: e.target.value
+														? Number(e.target.value)
+														: null,
+												})
+											}
+										/>
+									</label>
+									<label className="ivh-form-field">
+										<span>{L("Data de Compra / Processado", "Purchased")}</span>
+										<input
+											type="date"
+											className="ivh-input"
+											value={draft.dataCompra}
+											onChange={(e) =>
+												setDraft({ ...draft, dataCompra: e.target.value })
+											}
+										/>
+									</label>
+									<label className="ivh-form-field">
+										<span>{L("Data de Entrega", "Delivered")}</span>
+										<input
+											type="date"
+											className="ivh-input"
+											value={draft.dataEntrega}
+											onChange={(e) =>
+												setDraft({ ...draft, dataEntrega: e.target.value })
+											}
+										/>
+									</label>
+									<label className="ivh-form-field">
+										<span>{L("Colocado no saquinho em", "Bagged on")}</span>
+										<input
+											type="date"
+											className="ivh-input"
+											value={draft.ensacadoEm}
+											onChange={(e) =>
+												setDraft({ ...draft, ensacadoEm: e.target.value })
+											}
+										/>
+									</label>
+									<label className="ivh-form-field">
+										<span>
+											{L(
+												"Localização na Estante",
+												"Shelf / Box Location"
+											)}
+										</span>
+										<input
+											type="text"
+											className="ivh-input"
+											value={draft.localizacao}
+											onChange={(e) =>
+												setDraft({ ...draft, localizacao: e.target.value })
+											}
+										/>
+									</label>
+									<label className="ivh-form-field ivh-span-2">
+										<span>
+											{L(
+												"Emprestado (de quem / para quem)",
+												"Loaned (to / from)"
+											)}
+										</span>
+										<input
+											type="text"
+											className="ivh-input"
+											value={draft.emprestadoPara}
+											onChange={(e) =>
+												setDraft({
+													...draft,
+													emprestadoPara: e.target.value,
+												})
+											}
+										/>
+									</label>
+									<div className="ivh-checks-row ivh-span-2">
+										<label className="ivh-check-inline">
+											<input
+												type="checkbox"
+												checked={draft.pegarEmPromocao}
+												onChange={(e) =>
+													setDraft({
+														...draft,
+														pegarEmPromocao: e.target.checked,
+													})
+												}
+											/>
+											<span>{L("Pegar em promoção", "On-sale watch")}</span>
+										</label>
+										<label className="ivh-check-inline">
+											<input
+												type="checkbox"
+												checked={draft.assinatura}
+												onChange={(e) =>
+													setDraft({
+														...draft,
+														assinatura: e.target.checked,
+													})
+												}
+											/>
+											<span>{L("De assinatura", "From subscription")}</span>
+										</label>
+									</div>
+										</div>
+									</div>
+								</div>
+							) : null}
+
+							{editTab === "media" ? (
+								<div className="ivh-edit-sections">
+									<div className="ivh-edit-section">
+										<div className="ivh-panel-kicker">
+											{L("CAPA, BANNER HERO & ENQUADRAMENTO", "COVER, HERO BANNER & FRAMING")}
+										</div>
+										<div className="ivh-form-grid">
+									<label className="ivh-form-field ivh-span-2">
+										<span>
+											{L("Capa (caminho local ou URL)", "Cover path or URL")}
+										</span>
+										<input
+											type="text"
+											className="ivh-input"
+											value={draft.cover}
+											placeholder="assets/covers/..."
+											onChange={(e) =>
+												setDraft({ ...draft, cover: e.target.value })
+											}
+										/>
+									</label>
+									<label className="ivh-form-field ivh-span-2">
+										<span>
+											{L(
+												"Hero Banner opcional (caminho local ou URL)",
+												"Optional Hero Banner path or URL"
+											)}
+										</span>
+										<input
+											type="text"
+											className="ivh-input"
+											value={draft.hero}
+											placeholder="assets/heroes/..."
+											onChange={(e) =>
+												setDraft({ ...draft, hero: e.target.value })
+											}
+										/>
+									</label>
+
+									<div className="ivh-form-field">
+										<span>
+											{L(
+												`Enquadramento vertical do banner (${draft.heroPosition}%)`,
+												`Banner vertical position (${draft.heroPosition}%)`
+											)}
+										</span>
+										<input
+											type="range"
+											min={0}
+											max={100}
+											step={1}
+											value={draft.heroPosition}
+											onChange={(e) =>
+												setDraft({
+													...draft,
+													heroPosition: Number(e.target.value),
+												})
+											}
+										/>
+									</div>
+
+									<label className="ivh-form-field">
+										<span>{L("Ajuste do banner", "Banner fit")}</span>
+										<select
+											className="ivh-select"
+											value={draft.heroFit}
+											onChange={(e) =>
+												setDraft({
+													...draft,
+													heroFit: e.target.value as HeroFitMode,
+												})
+											}
+										>
+											<option value="cover">
+												{L("Preencher largura (cover)", "Fill width (cover)")}
+											</option>
+											<option value="contain">
+												{L(
+													"Mostrar imagem inteira (contain)",
+													"Show full image (contain)"
+												)}
+											</option>
+										</select>
+									</label>
+
+									{heroImage ? (
+										<div className="ivh-form-field ivh-span-2">
+											<span>
+												{L(
+													`Preview ao vivo do banner (${modalHeroHeightPx}px)`,
+													`Live banner preview (${modalHeroHeightPx}px)`
+												)}
+											</span>
+											<div
+												className="ivh-hero-preview-box"
+												style={{ height: `${modalHeroHeightPx}px` }}
+											>
+												<img
+													src={heroImage}
+													alt=""
+													className={`ivh-hero-preview-img ${
+														draft.heroFit === "contain"
+															? "is-contain"
+															: ""
+													}`}
+													style={{
+														objectPosition: `center ${draft.heroPosition}%`,
+													}}
+												/>
+											</div>
+										</div>
+									) : null}
+
+									<label className="ivh-form-field ivh-span-2">
+										<span>{L("Observações / Sinopse", "Notes / Synopsis")}</span>
+										<textarea
+											rows={4}
+											className="ivh-input"
+											value={draft.observacoes}
+											onChange={(e) =>
+												setDraft({ ...draft, observacoes: e.target.value })
+											}
+										/>
+									</label>
+										</div>
+									</div>
+								</div>
+							) : null}
+						</div>
+					)}
+				</div>
+			</div>
+		</div>
+	);
+};
