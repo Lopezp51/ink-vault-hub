@@ -13,7 +13,7 @@
   - Modal Studio amplo (altura fixa padronizada, Hero Banner configurável com enquadramento por obra, pôster limpo, avaliação interativa `0.5–5.0` no KPI, **Diário & Log de Leitura inline** ordenado por Data↓/Página↓ com confirmação em 2 cliques e fade de scroll, Modo Edição em cartões)
   - Histórico interno **Voltar / Avançar** (botões laterais do mouse, `Alt+←`/`Alt+→` e `←` `→`)
   - Script `scripts/migrate_acervo.mjs` (somente-leitura na origem, modo `--pilot 30` + `--all`)
-- [ ] **Fase 2 — Vitrine Central Completa (Painel de Leitura + Logística + Assinaturas) & Aba `Séries` (Detector de Buracos):**
+- [x] **Fase 2 — Vitrine Central Completa (Painel de Leitura + Logística + Assinaturas) & Aba `Séries` (Detector de Buracos):**
   - `ShowcaseView.tsx` integrando os fluxos da vault antiga sem DataviewJS:
     - **Progresso & Metas (`Painel de Progresso de Leitura`):** metas mensais/anuais de páginas e títulos, gráfico mensal (Mês Atual + Recorde), **Mapa de Calor Diário (Heatmap)** e **Maior Sequência (Streak)**
     - **Lendo Agora (`16:9`) + Fila de Leitura (`Fila de Leitura.base`):** obras na estante ainda não lidas + sorteador TBR
@@ -31,6 +31,10 @@
 - [ ] **Fase 5 — Listas Curadas, Ordens de Leitura & Triagem Rápida:**
   - `CuratedListsView.tsx` (*Ranking*, *Prateleira Livre* e *Ordem de Leitura / Cronologia* com Drag & Drop)
   - `QuickTriageModal.tsx` (Flashcard `1–9` + Tabela em lote + `Ctrl+Z`)
+- [ ] **Fase 5B — Personagens, Variantes & Motor de Conexões/Cores do Graph View:**
+  - Notas de `Personagens/*.md` (`type: personagem`) com hierarquia **Personagem Base ↔ Variantes** (ex.: `Batman` ← `Batman (Absolute)`, `Mulher-Maravilha` ← `Mulher-Maravilha (Absolute)`), campo `personagens` nas obras (aceitando `[[wikilinks]]`) e filtro clicável no Modal Studio
+  - Conexões reais no Graph View (`Obras ↔ Personagens/Variantes ↔ Universos/Sagas ↔ Séries ↔ Assinaturas`)
+  - Botão/comando **"Aplicar Preset de Cores no Graph View"** configurando `.obsidian/graph.json` (`colorGroups` por Tipo de Obra, Editora/Selo, Personagens, Variantes, Universos, Assinaturas e Listas, com `showTags: false` e `showAttachments: false`)
 - [ ] **Fase 6 — Analytics v2, Metas, DNA de Criadores, Reading Wrapped & Assinaturas/Rastreio:**
   - `StatsPanel.tsx` (4 abas: Metas, Financeiro/Custo por página/Pilha da Vergonha, Saúde TBR, Criadores & DNA)
   - `AnnualWrappedModal.tsx` (*Reading Wrapped* anual/geral + exportação `.md`)
