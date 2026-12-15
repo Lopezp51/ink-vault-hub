@@ -1,0 +1,10 @@
+{
+	"id": "ink-vault-hub",
+	"name": "Ink Vault Hub",
+	"version": "0.1.0",
+	"minAppVersion": "1.7.0",
+	"description": "Markdown-first visual hub for comics, manga, and books in Obsidian with Series Gap Tracker, Reading Goals, Curated Lists, and optional metadata APIs.",
+	"author": "Pedro Lopes",
+	"authorUrl": "https://github.com/Lopezp51",
+	"isDesktopOnly": false
+}
