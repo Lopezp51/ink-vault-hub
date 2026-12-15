@@ -1,0 +1,99 @@
+import { Plugin, WorkspaceLeaf, getLanguage } from "obsidian";
+import { configureI18n, t } from "./i18n";
+import { normalizeSettings } from "./data/settingsHelpers";
+import { InkVaultSettingTab } from "./settings/SettingsTab";
+import { InkHubView, VIEW_TYPE_INK_VAULT_HUB } from "./ui/InkHubView";
+import { DEFAULT_SETTINGS, type InkVaultSettings, type SettingsTabId } from "./types/work";
+
+type SettingsListener = (settings: InkVaultSettings) => void;
+
+export default class InkVaultHubPlugin extends Plugin {
+	settings: InkVaultSettings = { ...DEFAULT_SETTINGS };
+	private settingTab: InkVaultSettingTab | null = null;
+	private settingsListeners = new Set<SettingsListener>();
+
+	async onload(): Promise<void> {
+		await this.loadSettings();
+
+		this.registerView(
+			VIEW_TYPE_INK_VAULT_HUB,
+			(leaf: WorkspaceLeaf) => new InkHubView(leaf, this)
+		);
+
+		this.addRibbonIcon("book-open", t("plugin.ribbonTooltip"), () => {
+			void this.activateHubView();
+		});
+
+		this.addCommand({
+			id: "open-ink-vault-hub",
+			name: t("plugin.openCommand"),
+			callback: () => {
+				void this.activateHubView();
+			},
+		});
+
+		this.addCommand({
+			id: "open-ink-vault-hub-settings",
+			name: t("plugin.openSettingsCommand"),
+			callback: () => {
+				this.openSettings("integrations");
+			},
+		});
+
+		this.settingTab = new InkVaultSettingTab(this.app, this);
+		this.addSettingTab(this.settingTab);
+	}
+
+	onunload(): void {
+		this.settingsListeners.clear();
+	}
+
+	async loadSettings(): Promise<void> {
+		const raw = (await this.loadData()) as Partial<InkVaultSettings> | null;
+		this.settings = normalizeSettings(raw);
+		const obsidianLang = typeof getLanguage === "function" ? getLanguage() : "en";
+		configureI18n(this.settings.language, this.settings.currency, obsidianLang);
+	}
+
+	async updateSettings(patch: Partial<InkVaultSettings>): Promise<InkVaultSettings> {
+		this.settings = normalizeSettings({ ...this.settings, ...patch });
+		const obsidianLang = typeof getLanguage === "function" ? getLanguage() : "en";
+		configureI18n(this.settings.language, this.settings.currency, obsidianLang);
+		await this.saveData(this.settings);
+		for (const listener of this.settingsListeners) {
+			listener(this.settings);
+		}
+		return this.settings;
+	}
+
+	onSettingsChange(listener: SettingsListener): () => void {
+		this.settingsListeners.add(listener);
+		return () => {
+			this.settingsListeners.delete(listener);
+		};
+	}
+
+	openSettings(tab: SettingsTabId = "integrations"): void {
+		this.settingTab?.setInitialTab(tab);
+		const settingApi = (
+			this.app as unknown as {
+				setting?: { open?: () => void; openTabById?: (id: string) => void };
+			}
+		).setting;
+		settingApi?.open?.();
+		settingApi?.openTabById?.(this.manifest.id);
+	}
+
+	async activateHubView(): Promise<void> {
+		const { workspace } = this.app;
+		let leaf = workspace.getLeavesOfType(VIEW_TYPE_INK_VAULT_HUB)[0] ?? null;
+		if (!leaf) {
+			leaf = workspace.getLeaf("tab");
+			await leaf.setViewState({
+				type: VIEW_TYPE_INK_VAULT_HUB,
+				active: true,
+			});
+		}
+		workspace.revealLeaf(leaf);
+	}
+}
