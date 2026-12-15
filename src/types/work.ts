@@ -9,16 +9,182 @@ export type WorkTypeId =
 	| "graphic-novel"
 	| "artbook";
 
+export type CanonicalWorkType =
+	| "HQ"
+	| "Manga"
+	| "Livro"
+	| "Light Novel"
+	| "Graphic Novel"
+	| "Artbook";
+
+export type OwnershipStatus =
+	| "Na Estante"
+	| "Em Trânsito"
+	| "Pré-Venda"
+	| "Wishlist"
+	| "Emprestado (Peguei)"
+	| "Emprestado (Emprestei)"
+	| "Vendido";
+
+export type ReadingStatus =
+	| "Não Iniciado"
+	| "Lendo"
+	| "Lido"
+	| "Relendo"
+	| "Pausado"
+	| "Abandonado";
+
+export type WorkPace = "" | "Rápido" | "Médio" | "Denso";
+export type WorkMedia = "Física" | "Digital";
+export type HeroFitMode = "cover" | "contain";
+
 export type HubTabId = "showcase" | "library" | "series" | "lists";
 export type ViewMode = "grid" | "horizontal" | "list";
+export type GridSizingMode = "width" | "columns";
+export type CardClickAction = "modal" | "note";
 export type SubfolderRule = "type" | "series" | "flat";
 export type SettingsLayoutMode = "tabs" | "list";
 export type SettingsTabId = "general" | "integrations" | "about";
+
+export type SortOption =
+	| "title-asc"
+	| "title-desc"
+	| "rating-desc"
+	| "last-read-desc"
+	| "pub-desc"
+	| "pub-asc"
+	| "pages-desc"
+	| "paid-desc"
+	| "recent-added";
 
 export interface ConnectionTestResult {
 	ok: boolean;
 	message: string;
 }
+
+export interface WorkEditableFields {
+	titulo: string;
+	tipoObra: CanonicalWorkType;
+	serie: string;
+	volume: string;
+	totalVolumesSerie: number | null;
+	colecoes: string[];
+	universo: string;
+
+	autores: string[];
+	roteiro: string[];
+	arte: string[];
+	cores: string[];
+	tradutor: string[];
+
+	editora: string[];
+	seloOriginal: string[];
+	formato: string;
+	midia: WorkMedia;
+	paginas: number | null;
+	isbn: string;
+	edicoesOriginais: string;
+	dataPublicacao: string;
+	idiomaEdicao: string;
+
+	posse: OwnershipStatus;
+	emprestadoPara: string;
+	pegarEmPromocao: boolean;
+	planejoPegarEm: string;
+	assinatura: boolean;
+	loja: string;
+	valorCapa: number | null;
+	valorPago: number | null;
+	dataCompra: string;
+	dataEntrega: string;
+	ensacadoEm: string;
+	localizacao: string;
+
+	statusLeitura: ReadingStatus;
+	paginaAtual: number;
+	dataInicio: string;
+	dataFim: string;
+	ultimaLeitura: string;
+	vezesLido: number;
+	nota: number | null;
+	favorito: boolean;
+	generos: string[];
+	moods: string[];
+	ritmo: WorkPace;
+	caderno: boolean;
+
+	cover: string;
+	hero: string;
+	heroPosition: number;
+	heroFit: HeroFitMode;
+	arquivoLeitura: string;
+	galeria: string[];
+	listas: string[];
+	tags: string[];
+	observacoes: string;
+}
+
+export interface WorkRecord extends WorkEditableFields {
+	filePath: string;
+	fileName: string;
+	mtime: number;
+	ctime: number;
+	type: string;
+	workTypeId: Exclude<WorkTypeId, "all">;
+	pubYear: number | null;
+	readProgressPct: number;
+	volumeNumber: number | null;
+	allPublishers: string[];
+	allCreators: string[];
+	coverUrl: string | null;
+	heroUrl: string | null;
+}
+
+export interface FilterState {
+	search: string;
+	workType: WorkTypeId;
+	publisher: string | null;
+	ownership: OwnershipStatus[];
+	readingStatuses: ReadingStatus[];
+	format: string | null;
+	media: WorkMedia | null;
+	series: string | null;
+	collection: string | null;
+	creator: string | null;
+	genre: string | null;
+	mood: string | null;
+	onlyFavorites: boolean;
+	onlyOnSaleWatch: boolean;
+	onlySubscription: boolean;
+	onlyMissingCover: boolean;
+	onlyMissingRating: boolean;
+	onlyUnreadOwned: boolean;
+	minRating: number | null;
+	sort: SortOption;
+}
+
+export const DEFAULT_FILTER_STATE: FilterState = {
+	search: "",
+	workType: "all",
+	publisher: null,
+	ownership: [],
+	readingStatuses: [],
+	format: null,
+	media: null,
+	series: null,
+	collection: null,
+	creator: null,
+	genre: null,
+	mood: null,
+	onlyFavorites: false,
+	onlyOnSaleWatch: false,
+	onlySubscription: false,
+	onlyMissingCover: false,
+	onlyMissingRating: false,
+	onlyUnreadOwned: false,
+	minRating: null,
+	sort: "title-asc",
+};
 
 export interface InkVaultSettings {
 	// Free optional API credentials (stored only in local data.json)
@@ -34,6 +200,13 @@ export interface InkVaultSettings {
 	listsFolder: string;
 	coversFolder: string;
 	galleryFolder: string;
+	indexAllTypeObra: boolean;
+
+	// Reading goals (monthly & yearly)
+	goalPagesMonth: number;
+	goalTitlesMonth: number;
+	goalPagesYear: number;
+	goalTitlesYear: number;
 
 	// Localization & currency
 	language: LanguagePreference;
@@ -42,8 +215,22 @@ export interface InkVaultSettings {
 	// Appearance & UX
 	accentColor: string;
 	dynamicPublisherTheme: boolean;
+	modalHeroHeightPx: number;
 	openInShowcase: boolean;
 	defaultViewMode: ViewMode;
+	gridSizingMode: GridSizingMode;
+	cardWidthPx: number;
+	gridColumns: number;
+	gridGapPx: number;
+	cardBorderRadius: number;
+	cardClickAction: CardClickAction;
+	hideEmptyPublishers: boolean;
+	showStatusBadge: boolean;
+	showOwnershipBadge: boolean;
+	showRatingBadge: boolean;
+	showPublisherBadge: boolean;
+	showProgressBar: boolean;
+	showFavoriteBadge: boolean;
 	settingsLayoutMode: SettingsLayoutMode;
 }
 
@@ -59,13 +246,33 @@ export const DEFAULT_SETTINGS: InkVaultSettings = {
 	listsFolder: "Listas",
 	coversFolder: "assets/covers",
 	galleryFolder: "assets/gallery",
+	indexAllTypeObra: true,
+
+	goalPagesMonth: 3000,
+	goalTitlesMonth: 20,
+	goalPagesYear: 36000,
+	goalTitlesYear: 200,
 
 	language: "auto",
 	currency: "auto",
 
 	accentColor: "#c88a5a",
 	dynamicPublisherTheme: true,
-	openInShowcase: true,
+	modalHeroHeightPx: 220,
+	openInShowcase: false,
 	defaultViewMode: "grid",
+	gridSizingMode: "width",
+	cardWidthPx: 176,
+	gridColumns: 5,
+	gridGapPx: 16,
+	cardBorderRadius: 12,
+	cardClickAction: "modal",
+	hideEmptyPublishers: true,
+	showStatusBadge: true,
+	showOwnershipBadge: true,
+	showRatingBadge: true,
+	showPublisherBadge: true,
+	showProgressBar: true,
+	showFavoriteBadge: true,
 	settingsLayoutMode: "tabs",
 };

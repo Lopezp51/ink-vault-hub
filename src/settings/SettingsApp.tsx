@@ -270,6 +270,27 @@ const SettingsInner: React.FC<{
 						}
 					/>
 				</div>
+
+				<div className="ivh-setting-item">
+					<div className="ivh-setting-info">
+						<div className="ivh-setting-name">
+							{t("settings.general.heroHeight.label")} ({settings.modalHeroHeightPx}px)
+						</div>
+						<div className="ivh-setting-desc">
+							{t("settings.general.heroHeight.desc")}
+						</div>
+					</div>
+					<input
+						type="range"
+						min={140}
+						max={360}
+						step={10}
+						value={settings.modalHeroHeightPx}
+						onChange={(e) =>
+							void patchAndSave({ modalHeroHeightPx: Number(e.target.value) })
+						}
+					/>
+				</div>
 			</div>
 		</div>
 	);

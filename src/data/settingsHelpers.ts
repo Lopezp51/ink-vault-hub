@@ -1,4 +1,10 @@
-import { DEFAULT_SETTINGS, type InkVaultSettings, type SubfolderRule } from "../types/work";
+import {
+	DEFAULT_SETTINGS,
+	type CardClickAction,
+	type GridSizingMode,
+	type InkVaultSettings,
+	type SubfolderRule,
+} from "../types/work";
 import type { CurrencyPreference, LanguagePreference } from "../i18n/types";
 
 export const SECRET_SETTING_KEYS: ReadonlyArray<keyof InkVaultSettings> = [
@@ -40,7 +46,19 @@ function cleanAccentColor(raw: unknown): string {
 	return /^#[0-9a-fA-F]{6}$/.test(s) ? s : DEFAULT_SETTINGS.accentColor;
 }
 
-export function normalizeSettings(raw: Partial<InkVaultSettings> | null | undefined): InkVaultSettings {
+function cleanNumber(raw: unknown, fallback: number, min: number, max: number): number {
+	const n = typeof raw === "number" ? raw : Number(raw);
+	if (!Number.isFinite(n)) return fallback;
+	return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function cleanBool(raw: unknown, fallback: boolean): boolean {
+	return typeof raw === "boolean" ? raw : fallback;
+}
+
+export function normalizeSettings(
+	raw: Partial<InkVaultSettings> | null | undefined
+): InkVaultSettings {
 	const src = raw ?? {};
 	return {
 		googleBooksApiKey: cleanString(src.googleBooksApiKey),
@@ -50,29 +68,57 @@ export function normalizeSettings(raw: Partial<InkVaultSettings> | null | undefi
 
 		worksFolder: cleanFolder(src.worksFolder, DEFAULT_SETTINGS.worksFolder),
 		subfolderRule: cleanSubfolderRule(src.subfolderRule),
-		subscriptionsFolder: cleanFolder(src.subscriptionsFolder, DEFAULT_SETTINGS.subscriptionsFolder),
+		subscriptionsFolder: cleanFolder(
+			src.subscriptionsFolder,
+			DEFAULT_SETTINGS.subscriptionsFolder
+		),
 		listsFolder: cleanFolder(src.listsFolder, DEFAULT_SETTINGS.listsFolder),
 		coversFolder: cleanFolder(src.coversFolder, DEFAULT_SETTINGS.coversFolder),
 		galleryFolder: cleanFolder(src.galleryFolder, DEFAULT_SETTINGS.galleryFolder),
+		indexAllTypeObra: cleanBool(src.indexAllTypeObra, DEFAULT_SETTINGS.indexAllTypeObra),
+
+		goalPagesMonth: cleanNumber(src.goalPagesMonth, DEFAULT_SETTINGS.goalPagesMonth, 0, 500000),
+		goalTitlesMonth: cleanNumber(src.goalTitlesMonth, DEFAULT_SETTINGS.goalTitlesMonth, 0, 5000),
+		goalPagesYear: cleanNumber(src.goalPagesYear, DEFAULT_SETTINGS.goalPagesYear, 0, 5000000),
+		goalTitlesYear: cleanNumber(src.goalTitlesYear, DEFAULT_SETTINGS.goalTitlesYear, 0, 50000),
 
 		language: cleanLanguage(src.language),
 		currency: cleanCurrency(src.currency),
 
 		accentColor: cleanAccentColor(src.accentColor),
-		dynamicPublisherTheme:
-			typeof src.dynamicPublisherTheme === "boolean"
-				? src.dynamicPublisherTheme
-				: DEFAULT_SETTINGS.dynamicPublisherTheme,
-		openInShowcase:
-			typeof src.openInShowcase === "boolean"
-				? src.openInShowcase
-				: DEFAULT_SETTINGS.openInShowcase,
+		dynamicPublisherTheme: cleanBool(
+			src.dynamicPublisherTheme,
+			DEFAULT_SETTINGS.dynamicPublisherTheme
+		),
+		modalHeroHeightPx: cleanNumber(
+			src.modalHeroHeightPx,
+			DEFAULT_SETTINGS.modalHeroHeightPx,
+			140,
+			360
+		),
+		openInShowcase: cleanBool(src.openInShowcase, DEFAULT_SETTINGS.openInShowcase),
 		defaultViewMode:
 			src.defaultViewMode === "grid" ||
 			src.defaultViewMode === "horizontal" ||
 			src.defaultViewMode === "list"
 				? src.defaultViewMode
 				: DEFAULT_SETTINGS.defaultViewMode,
+		gridSizingMode: (src.gridSizingMode === "columns" ? "columns" : "width") as GridSizingMode,
+		cardWidthPx: cleanNumber(src.cardWidthPx, DEFAULT_SETTINGS.cardWidthPx, 120, 280),
+		gridColumns: cleanNumber(src.gridColumns, DEFAULT_SETTINGS.gridColumns, 2, 10),
+		gridGapPx: cleanNumber(src.gridGapPx, DEFAULT_SETTINGS.gridGapPx, 8, 32),
+		cardBorderRadius: cleanNumber(src.cardBorderRadius, DEFAULT_SETTINGS.cardBorderRadius, 0, 24),
+		cardClickAction: (src.cardClickAction === "note" ? "note" : "modal") as CardClickAction,
+		hideEmptyPublishers: cleanBool(
+			src.hideEmptyPublishers,
+			DEFAULT_SETTINGS.hideEmptyPublishers
+		),
+		showStatusBadge: cleanBool(src.showStatusBadge, DEFAULT_SETTINGS.showStatusBadge),
+		showOwnershipBadge: cleanBool(src.showOwnershipBadge, DEFAULT_SETTINGS.showOwnershipBadge),
+		showRatingBadge: cleanBool(src.showRatingBadge, DEFAULT_SETTINGS.showRatingBadge),
+		showPublisherBadge: cleanBool(src.showPublisherBadge, DEFAULT_SETTINGS.showPublisherBadge),
+		showProgressBar: cleanBool(src.showProgressBar, DEFAULT_SETTINGS.showProgressBar),
+		showFavoriteBadge: cleanBool(src.showFavoriteBadge, DEFAULT_SETTINGS.showFavoriteBadge),
 		settingsLayoutMode:
 			src.settingsLayoutMode === "tabs" || src.settingsLayoutMode === "list"
 				? src.settingsLayoutMode
@@ -80,9 +126,6 @@ export function normalizeSettings(raw: Partial<InkVaultSettings> | null | undefi
 	};
 }
 
-/**
- * Strips private API keys/credentials from settings before exporting a backup JSON.
- */
 export function sanitizeSettingsForExport(
 	settings: InkVaultSettings,
 	includeSecrets = false

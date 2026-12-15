@@ -1,5 +1,12 @@
 import React, { createContext, useContext, useMemo } from "react";
 import type {
+	OwnershipStatus,
+	ReadingStatus,
+	WorkMedia,
+	WorkPace,
+	WorkTypeId,
+} from "../types/work";
+import type {
 	CurrencyPreference,
 	LanguagePreference,
 	ResolvedCurrency,
@@ -11,8 +18,14 @@ import {
 	bi,
 	configureI18n,
 	formatCurrency,
+	formatIsoDate,
 	formatNumber,
 	getCurrencySymbol,
+	getMediaLabel,
+	getOwnershipLabel,
+	getPaceLabel,
+	getReadingStatusLabel,
+	getWorkTypeLabel,
 	t,
 } from "./index";
 
@@ -25,6 +38,12 @@ export interface I18nContextValue {
 	L: (pt: string, en: string) => string;
 	formatCurrency: (value: number) => string;
 	formatNumber: (value: number, maxDecimals?: number) => string;
+	formatIsoDate: (iso: string | undefined | null) => string;
+	getWorkTypeLabel: (id: WorkTypeId) => string;
+	getReadingStatusLabel: (status: ReadingStatus | string) => string;
+	getOwnershipLabel: (status: OwnershipStatus | string) => string;
+	getMediaLabel: (media: WorkMedia | string) => string;
+	getPaceLabel: (pace: WorkPace | string) => string;
 }
 
 function buildContextValue(
@@ -40,6 +59,12 @@ function buildContextValue(
 		L: (pt, enText) => bi(pt, enText, locale),
 		formatCurrency: (val) => formatCurrency(val, currency, locale),
 		formatNumber: (val, maxDec) => formatNumber(val, maxDec, locale),
+		formatIsoDate: (iso) => formatIsoDate(iso, locale),
+		getWorkTypeLabel: (id) => getWorkTypeLabel(id, locale),
+		getReadingStatusLabel: (s) => getReadingStatusLabel(s, locale),
+		getOwnershipLabel: (s) => getOwnershipLabel(s, locale),
+		getMediaLabel: (m) => getMediaLabel(m, locale),
+		getPaceLabel: (p) => getPaceLabel(p, locale),
 	};
 }
 
