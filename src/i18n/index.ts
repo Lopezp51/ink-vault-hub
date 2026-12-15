@@ -248,6 +248,44 @@ export function getMediaLabel(
 	return media === "Física" ? "Physical" : media === "Digital" ? "Digital" : media;
 }
 
+export function getMonthShortNames(locale: ResolvedLocale = currentLocale): string[] {
+	return locale === "pt-BR"
+		? ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
+		: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+}
+
+export function getMonthLongNames(locale: ResolvedLocale = currentLocale): string[] {
+	return locale === "pt-BR"
+		? [
+				"Janeiro",
+				"Fevereiro",
+				"Março",
+				"Abril",
+				"Maio",
+				"Junho",
+				"Julho",
+				"Agosto",
+				"Setembro",
+				"Outubro",
+				"Novembro",
+				"Dezembro",
+			]
+		: [
+				"January",
+				"February",
+				"March",
+				"April",
+				"May",
+				"June",
+				"July",
+				"August",
+				"September",
+				"October",
+				"November",
+				"December",
+			];
+}
+
 export function getPaceLabel(
 	pace: WorkPace | string,
 	locale: ResolvedLocale = currentLocale

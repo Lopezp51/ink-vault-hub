@@ -3,7 +3,12 @@ import { Notice, TFile, WorkspaceLeaf } from "obsidian";
 import type InkVaultHubPlugin from "../main";
 import { getIntlLocale, getSystemLanguage } from "../i18n";
 import { I18nProvider, useI18n } from "../i18n/react";
-import { indexVaultWorks } from "../data/vaultIndex";
+import {
+	indexVaultSubscriptions,
+	indexVaultWorks,
+	loadVaultReadingSessions,
+} from "../data/vaultIndex";
+import type { ReadingSessionInput } from "../data/showcase";
 import {
 	applyFiltersAndSort,
 	computePublisherCounts,
@@ -20,8 +25,10 @@ import {
 } from "../data/navHistory";
 import {
 	addWorkReadingLogEntry,
+	adjustSubscriptionReceived,
 	createWorkNote,
 	deleteWorkReadingLogEntry,
+	markWorkAsArrived,
 	readWorkReadingLog,
 	updateWorkFrontmatter,
 	workRecordToEditable,
@@ -31,6 +38,8 @@ import {
 	type FilterState,
 	type HubTabId,
 	type InkVaultSettings,
+	type ShowcaseLensId,
+	type SubscriptionRecord,
 	type ViewMode,
 	type WorkEditableFields,
 	type WorkRecord,
@@ -38,19 +47,27 @@ import {
 import { FilterBar } from "./components/FilterBar";
 import { WorkGrid } from "./components/WorkGrid";
 import { WorkDetailModal } from "./components/WorkDetailModal";
+import { ShowcaseView } from "./components/ShowcaseView";
+import { SeriesView } from "./components/SeriesView";
+import { SeriesBanner } from "./components/SeriesBanner";
 
 const InkHubInner: React.FC<{
 	plugin: InkVaultHubPlugin;
 	leaf: WorkspaceLeaf;
 	settings: InkVaultSettings;
 }> = ({ plugin, leaf, settings }) => {
-	const { t, L, locale, formatNumber } = useI18n();
+	const { t, L, locale } = useI18n();
 	const [works, setWorks] = useState<WorkRecord[]>(() =>
 		indexVaultWorks(plugin.app, settings)
 	);
+	const [subscriptions, setSubscriptions] = useState<SubscriptionRecord[]>(() =>
+		indexVaultSubscriptions(plugin.app, settings)
+	);
+	const [sessionsByWork, setSessionsByWork] = useState<Record<string, ReadingSessionInput[]>>({});
 	const [activeTab, setActiveTab] = useState<HubTabId>(
 		settings.openInShowcase ? "showcase" : "library"
 	);
+	const [showcaseLens, setShowcaseLens] = useState<ShowcaseLensId>("overview");
 	const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTER_STATE);
 	const [viewMode, setViewMode] = useState<ViewMode>(settings.defaultViewMode);
 	const [selectedWorkPath, setSelectedWorkPath] = useState<string | null>(null);
@@ -59,19 +76,27 @@ const InkHubInner: React.FC<{
 
 	const currentSnapshotRef = useRef<HubNavSnapshot>({
 		tab: activeTab,
+		showcaseLens,
 		filters,
 		selectedWorkPath,
 	});
-	currentSnapshotRef.current = { tab: activeTab, filters, selectedWorkPath };
+	currentSnapshotRef.current = { tab: activeTab, showcaseLens, filters, selectedWorkPath };
 	const navHistoryRef = useRef<HubNavHistory>(navHistory);
 	navHistoryRef.current = navHistory;
 
 	const navigateTo = useCallback((next: HubNavSnapshot) => {
 		const prev = currentSnapshotRef.current;
-		setNavHistory((h) => pushHistory(h, prev, next));
-		setActiveTab(next.tab);
-		setFilters(next.filters);
-		setSelectedWorkPath(next.selectedWorkPath);
+		const resolvedNext: HubNavSnapshot = {
+			...next,
+			showcaseLens: next.showcaseLens ?? prev.showcaseLens ?? "overview",
+		};
+		setNavHistory((h) => pushHistory(h, prev, resolvedNext));
+		setActiveTab(resolvedNext.tab);
+		if (resolvedNext.showcaseLens) {
+			setShowcaseLens(resolvedNext.showcaseLens);
+		}
+		setFilters(resolvedNext.filters);
+		setSelectedWorkPath(resolvedNext.selectedWorkPath);
 		setIsCreating(false);
 	}, []);
 
@@ -83,6 +108,9 @@ const InkHubInner: React.FC<{
 		if (!target) return false;
 		setNavHistory(nextHistory);
 		setActiveTab(target.tab);
+		if (target.showcaseLens) {
+			setShowcaseLens(target.showcaseLens);
+		}
 		setFilters(target.filters);
 		setSelectedWorkPath(target.selectedWorkPath);
 		setIsCreating(false);
@@ -97,6 +125,9 @@ const InkHubInner: React.FC<{
 		if (!target) return false;
 		setNavHistory(nextHistory);
 		setActiveTab(target.tab);
+		if (target.showcaseLens) {
+			setShowcaseLens(target.showcaseLens);
+		}
 		setFilters(target.filters);
 		setSelectedWorkPath(target.selectedWorkPath);
 		setIsCreating(false);
@@ -176,10 +207,12 @@ const InkHubInner: React.FC<{
 			if (timer !== null) window.clearTimeout(timer);
 			timer = window.setTimeout(() => {
 				setWorks(indexVaultWorks(plugin.app, plugin.settings));
+				setSubscriptions(indexVaultSubscriptions(plugin.app, plugin.settings));
 			}, 120);
 		};
 
 		setWorks(indexVaultWorks(plugin.app, settings));
+		setSubscriptions(indexVaultSubscriptions(plugin.app, settings));
 
 		const refs = [
 			plugin.app.metadataCache.on("changed", refresh),
@@ -196,6 +229,17 @@ const InkHubInner: React.FC<{
 			}
 		};
 	}, [plugin, settings]);
+
+	// Load per-day reading log sessions asynchronously for Showcase Heatmap & Streak
+	useEffect(() => {
+		let cancelled = false;
+		void loadVaultReadingSessions(plugin.app, works).then((loaded) => {
+			if (!cancelled) setSessionsByWork(loaded);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [plugin, works]);
 
 	const typeCounts = useMemo(() => computeWorkTypeCounts(works), [works]);
 	const publisherCounts = useMemo(
@@ -230,43 +274,23 @@ const InkHubInner: React.FC<{
 		filters.publisher,
 	]);
 
-	// Phase 1 preview stats for Showcase & Series tabs
-	const quickStats = useMemo(() => {
-		let read = 0;
-		let reading = 0;
-		let owned = 0;
-		let transitOrPre = 0;
-		let wishlist = 0;
-		let pagesRead = 0;
-		const seriesMap = new Map<string, { name: string; total: number; read: number }>();
-
-		for (const w of works) {
-			if (w.statusLeitura === "Lido") read++;
-			if (w.statusLeitura === "Lendo" || w.statusLeitura === "Relendo") reading++;
-			if (w.posse === "Na Estante") owned++;
-			if (w.posse === "Em Trânsito" || w.posse === "Pré-Venda") transitOrPre++;
-			if (w.posse === "Wishlist") wishlist++;
-			pagesRead += w.paginaAtual || 0;
-
-			if (w.serie) {
-				const cur = seriesMap.get(w.serie) ?? { name: w.serie, total: 0, read: 0 };
-				cur.total++;
-				if (w.statusLeitura === "Lido") cur.read++;
-				seriesMap.set(w.serie, cur);
-			}
-		}
-
-		const topSeries = [...seriesMap.values()].sort(
-			(a, b) => b.total - a.total || a.name.localeCompare(b.name)
-		);
-
-		return { read, reading, owned, transitOrPre, wishlist, pagesRead, topSeries };
-	}, [works]);
-
 	const handleTabChange = useCallback(
 		(tab: HubTabId) => {
 			navigateTo({
 				tab,
+				showcaseLens: currentSnapshotRef.current.showcaseLens,
+				filters: currentSnapshotRef.current.filters,
+				selectedWorkPath: null,
+			});
+		},
+		[navigateTo]
+	);
+
+	const handleShowcaseLensChange = useCallback(
+		(lens: ShowcaseLensId) => {
+			navigateTo({
+				tab: "showcase",
+				showcaseLens: lens,
 				filters: currentSnapshotRef.current.filters,
 				selectedWorkPath: null,
 			});
@@ -339,11 +363,29 @@ const InkHubInner: React.FC<{
 		(series: string) => {
 			navigateTo({
 				tab: "library",
-				filters: { ...DEFAULT_FILTER_STATE, series },
+				filters: { ...DEFAULT_FILTER_STATE, series, sort: "volume-asc" },
 				selectedWorkPath: null,
 			});
 		},
 		[navigateTo]
+	);
+
+	const handleMarkArrived = useCallback(
+		async (work: WorkRecord) => {
+			await markWorkAsArrived(plugin.app, work);
+			new Notice(t("showcase.markedArrived"));
+			setWorks(indexVaultWorks(plugin.app, plugin.settings));
+		},
+		[plugin, t]
+	);
+
+	const handleAdjustSubVolume = useCallback(
+		async (filePath: string, delta: number) => {
+			const nextCount = await adjustSubscriptionReceived(plugin.app, filePath, delta);
+			new Notice(t("showcase.subUpdated", { count: nextCount }));
+			setSubscriptions(indexVaultSubscriptions(plugin.app, plugin.settings));
+		},
+		[plugin, t]
 	);
 
 	const handleFilterByCollection = useCallback(
@@ -453,82 +495,58 @@ const InkHubInner: React.FC<{
 
 				<main className="ivh-main-content">
 					{activeTab === "library" ? (
-						<WorkGrid
-							works={filteredWorks}
-							totalVaultCount={works.length}
-							viewMode={viewMode}
-							settings={settings}
-							onSelect={handleSelectWork}
-							onToggleFavorite={(w) => void handleToggleFavorite(w)}
-							onResetFilters={handleResetFilters}
-							onNewWork={() => {
-								setSelectedWorkPath(null);
-								setIsCreating(true);
-							}}
-						/>
+						<>
+							{filters.series || filters.collection ? (
+								<SeriesBanner
+									allWorks={works}
+									seriesName={filters.series}
+									collectionName={filters.collection}
+									currentSort={filters.sort}
+									onSortByVolume={() => handleFiltersChange({ sort: "volume-asc" })}
+									onClear={() =>
+										handleFiltersChange({ series: null, collection: null })
+									}
+								/>
+							) : null}
+							<WorkGrid
+								works={filteredWorks}
+								totalVaultCount={works.length}
+								viewMode={viewMode}
+								settings={settings}
+								onSelect={handleSelectWork}
+								onToggleFavorite={(w) => void handleToggleFavorite(w)}
+								onResetFilters={handleResetFilters}
+								onNewWork={() => {
+									setSelectedWorkPath(null);
+									setIsCreating(true);
+								}}
+							/>
+						</>
 					) : null}
 
 					{activeTab === "showcase" ? (
-						<section className="ivh-phase-card">
-							<h2>{t("hub.phasePreview.showcaseTitle")}</h2>
-							<p>{t("hub.phasePreview.showcaseDesc")}</p>
-							<div className="ivh-kpi-strip">
-								<div className="ivh-kpi-box">
-									<span>{L("Total de Obras", "Total Works")}</span>
-									<strong>{formatNumber(works.length)}</strong>
-								</div>
-								<div className="ivh-kpi-box">
-									<span>{L("Na Estante", "Owned")}</span>
-									<strong>{formatNumber(quickStats.owned)}</strong>
-								</div>
-								<div className="ivh-kpi-box">
-									<span>{L("Lidos", "Read")}</span>
-									<strong>{formatNumber(quickStats.read)}</strong>
-								</div>
-								<div className="ivh-kpi-box">
-									<span>{L("Lendo Agora", "Reading")}</span>
-									<strong>{formatNumber(quickStats.reading)}</strong>
-								</div>
-								<div className="ivh-kpi-box">
-									<span>{L("Pré-Venda / Trânsito", "Pre-Order / Transit")}</span>
-									<strong>{formatNumber(quickStats.transitOrPre)}</strong>
-								</div>
-								<div className="ivh-kpi-box">
-									<span>{L("Páginas Lidas", "Pages Read")}</span>
-									<strong>{formatNumber(quickStats.pagesRead)}</strong>
-								</div>
-							</div>
-							<button
-								type="button"
-								className="ivh-btn ivh-btn-primary"
-								onClick={() => setActiveTab("library")}
-							>
-								{t("hub.phasePreview.goLibrary")}
-							</button>
-						</section>
+						<ShowcaseView
+							works={works}
+							subscriptions={subscriptions}
+							sessionsByWork={sessionsByWork}
+							settings={settings}
+							activeLens={showcaseLens}
+							onLensChange={handleShowcaseLensChange}
+							onSelectWork={handleSelectWork}
+							onMarkArrived={handleMarkArrived}
+							onAdjustSubVolume={handleAdjustSubVolume}
+							onFilterByCollection={handleFilterByCollection}
+							onGoLibrary={() => handleTabChange("library")}
+						/>
 					) : null}
 
 					{activeTab === "series" ? (
-						<section className="ivh-phase-card">
-							<h2>{t("hub.phasePreview.seriesTitle")}</h2>
-							<p>{t("hub.phasePreview.seriesDesc")}</p>
-							<div className="ivh-series-preview-grid">
-								{quickStats.topSeries.map((s) => (
-									<button
-										key={s.name}
-										type="button"
-										className="ivh-series-preview-item"
-										onClick={() => handleFilterBySeries(s.name)}
-									>
-										<strong>{s.name}</strong>
-										<span>
-											{s.total} {L("vols.", "vols.")} · {s.read}{" "}
-											{L("lidos", "read")}
-										</span>
-									</button>
-								))}
-							</div>
-						</section>
+						<SeriesView
+							works={works}
+							onSelectWork={handleSelectWork}
+							onOpenSeriesInLibrary={handleFilterBySeries}
+							onOpenSagaInLibrary={handleFilterByCollection}
+						/>
 					) : null}
 
 					{activeTab === "lists" ? (
@@ -538,7 +556,7 @@ const InkHubInner: React.FC<{
 							<button
 								type="button"
 								className="ivh-btn ivh-btn-primary"
-								onClick={() => setActiveTab("library")}
+								onClick={() => handleTabChange("library")}
 							>
 								{t("hub.phasePreview.goLibrary")}
 							</button>

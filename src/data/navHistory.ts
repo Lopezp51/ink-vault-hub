@@ -1,7 +1,8 @@
-import type { FilterState, HubTabId } from "../types/work";
+import type { FilterState, HubTabId, ShowcaseLensId } from "../types/work";
 
 export interface HubNavSnapshot {
 	tab: HubTabId;
+	showcaseLens?: ShowcaseLensId;
 	filters: FilterState;
 	selectedWorkPath: string | null;
 }
@@ -16,6 +17,7 @@ const MAX_HISTORY = 40;
 export function cloneSnapshot(snap: HubNavSnapshot): HubNavSnapshot {
 	return {
 		tab: snap.tab,
+		showcaseLens: snap.showcaseLens,
 		selectedWorkPath: snap.selectedWorkPath,
 		filters: {
 			...snap.filters,
@@ -26,7 +28,13 @@ export function cloneSnapshot(snap: HubNavSnapshot): HubNavSnapshot {
 }
 
 export function snapshotsEqual(a: HubNavSnapshot, b: HubNavSnapshot): boolean {
-	if (a.tab !== b.tab || a.selectedWorkPath !== b.selectedWorkPath) return false;
+	if (
+		a.tab !== b.tab ||
+		(a.showcaseLens ?? "overview") !== (b.showcaseLens ?? "overview") ||
+		a.selectedWorkPath !== b.selectedWorkPath
+	) {
+		return false;
+	}
 	return JSON.stringify(a.filters) === JSON.stringify(b.filters);
 }
 

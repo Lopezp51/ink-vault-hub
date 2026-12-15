@@ -1,6 +1,9 @@
 import { App, TFile, normalizePath } from "obsidian";
-import type { InkVaultSettings, WorkRecord } from "../types/work";
+import type { InkVaultSettings, SubscriptionRecord, WorkRecord } from "../types/work";
 import { normalizeWorkFromFrontmatter } from "./frontmatterNormalizer";
+import { normalizeSubscriptionFromFrontmatter } from "./subscriptions";
+import { parseReadingLog } from "./readingLog";
+import type { ReadingSessionInput } from "./showcase";
 
 function stripWikilink(raw: string): string {
 	return raw.trim().replace(/^!\[\[/, "").replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].trim();
@@ -98,4 +101,73 @@ export function indexVaultWorks(app: App, settings: InkVaultSettings): WorkRecor
 	}
 
 	return records;
+}
+
+export function indexVaultSubscriptions(
+	app: App,
+	settings: InkVaultSettings
+): SubscriptionRecord[] {
+	const subsFolder = normalizePath(settings.subscriptionsFolder);
+	const files = app.vault.getMarkdownFiles();
+	const records: SubscriptionRecord[] = [];
+	const resolveAsset = (raw: string, srcPath: string) => resolveVaultAssetUrl(app, raw, srcPath);
+
+	for (const file of files) {
+		const cache = app.metadataCache.getFileCache(file);
+		const fm = cache?.frontmatter as Record<string, unknown> | undefined;
+		if (!fm) continue;
+
+		const typeStr = typeof fm.type === "string" ? fm.type.trim().toLowerCase() : "";
+		const inSubsFolder = subsFolder ? isInsideFolder(file.path, subsFolder) : false;
+		if (!inSubsFolder && typeStr !== "assinatura" && typeStr !== "subscription") continue;
+		if (typeStr && typeStr !== "assinatura" && typeStr !== "subscription") continue;
+
+		records.push(
+			normalizeSubscriptionFromFrontmatter(
+				fm,
+				{
+					path: file.path,
+					basename: file.basename,
+					mtime: file.stat.mtime,
+					ctime: file.stat.ctime,
+				},
+				resolveAsset
+			)
+		);
+	}
+
+	return records;
+}
+
+export async function loadVaultReadingSessions(
+	app: App,
+	works: WorkRecord[]
+): Promise<Record<string, ReadingSessionInput[]>> {
+	const result: Record<string, ReadingSessionInput[]> = {};
+	const candidates = works.filter(
+		(w) =>
+			w.statusLeitura !== "Não Iniciado" ||
+			Boolean(w.ultimaLeitura) ||
+			w.paginaAtual > 0
+	);
+
+	await Promise.all(
+		candidates.map(async (w) => {
+			const file = app.vault.getAbstractFileByPath(w.filePath);
+			if (!(file instanceof TFile)) return;
+			try {
+				const md = await app.vault.cachedRead(file);
+				const entries = parseReadingLog(md);
+				if (entries.length > 0) {
+					result[w.filePath] = entries
+						.filter((e) => Boolean(e.date))
+						.map((e) => ({ date: e.date, page: e.page }));
+				}
+			} catch {
+				// Ignore unreadable files safely
+			}
+		})
+	);
+
+	return result;
 }

@@ -15,6 +15,7 @@ import {
 	getLocalTodayIso,
 	type ReadingLogEntry,
 } from "../../data/readingLog";
+import { StarRating } from "./StarRating";
 import type {
 	CanonicalWorkType,
 	HeroFitMode,
@@ -73,6 +74,7 @@ export function createEmptyWorkDraft(): WorkEditableFields {
 		vezesLido: 0,
 		nota: null,
 		favorito: false,
+		revisado: false,
 		generos: [],
 		moods: [],
 		ritmo: "",
@@ -541,7 +543,9 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 									{getReadingStatusLabel(work.statusLeitura)}
 								</span>
 								{work.nota !== null ? (
-									<span className="ivh-hero-rating">★ {work.nota} / 5</span>
+									<span className="ivh-hero-rating">
+										<StarRating rating={work.nota} size="sm" showNumber />
+									</span>
 								) : null}
 							</div>
 						) : null}
@@ -1515,16 +1519,30 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 												</select>
 											</label>
 
-											<label className="ivh-check-inline ivh-span-2">
-												<input
-													type="checkbox"
-													checked={draft.favorito}
-													onChange={(e) =>
-														setDraft({ ...draft, favorito: e.target.checked })
-													}
-												/>
-												<span>♥ {L("Favorito", "Favorite")}</span>
-											</label>
+											<div className="ivh-checks-row ivh-span-2">
+												<label className="ivh-check-inline">
+													<input
+														type="checkbox"
+														checked={draft.favorito}
+														onChange={(e) =>
+															setDraft({ ...draft, favorito: e.target.checked })
+														}
+													/>
+													<span>♥ {L("Favorito", "Favorite")}</span>
+												</label>
+												<label className="ivh-check-inline">
+													<input
+														type="checkbox"
+														checked={draft.revisado}
+														onChange={(e) =>
+															setDraft({ ...draft, revisado: e.target.checked })
+														}
+													/>
+													<span>
+														✓ {L("Revisado (enriquecido)", "Reviewed (enriched)")}
+													</span>
+												</label>
+											</div>
 										</div>
 									</div>
 								</div>
