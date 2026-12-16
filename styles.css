@@ -4597,6 +4597,601 @@ button.ivh-add-result-card:hover {
 	flex-shrink: 0;
 }
 
+/* ==================== PHASE 4: NOTEBOOK, SERIES BANNERS & GALLERY LIGHTBOX ==================== */
+
+.ivh-hero-series-pill {
+	margin-left: 10px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: rgba(14, 17, 24, 0.78);
+	border: 1px solid rgba(255, 255, 255, 0.18);
+	color: #f8fafc;
+	font-size: 0.69rem;
+	font-weight: 700;
+}
+
+.ivh-reader-tile {
+	border-color: var(--ivh-accent-border) !important;
+	background: var(--ivh-accent-soft) !important;
+}
+
+.ivh-reader-tile:hover {
+	border-color: var(--ivh-accent) !important;
+}
+
+/* 3 Center Sub-Tabs inside WorkDetailModal */
+.ivh-center-tabs {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px;
+	border-radius: 11px;
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	flex-shrink: 0;
+}
+
+button.ivh-center-tab {
+	flex: 1;
+	display: inline-flex !important;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	height: auto !important;
+	padding: 7px 10px !important;
+	border-radius: 8px !important;
+	border: 1px solid transparent !important;
+	background: transparent !important;
+	color: var(--text-muted) !important;
+	font-size: 0.8rem !important;
+	font-weight: 700 !important;
+	cursor: pointer;
+	box-shadow: none !important;
+	transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+button.ivh-center-tab:hover {
+	color: var(--text-normal) !important;
+	background: var(--background-modifier-hover) !important;
+}
+
+button.ivh-center-tab.is-active {
+	background: var(--ivh-accent-soft) !important;
+	border-color: var(--ivh-accent-border) !important;
+	color: var(--text-normal) !important;
+}
+
+.ivh-center-tab-badge {
+	padding: 1px 6px;
+	border-radius: 999px;
+	font-size: 0.69rem;
+	font-weight: 800;
+	background: color-mix(in srgb, var(--ivh-accent) 26%, transparent);
+	color: var(--text-normal);
+}
+
+/* WorkNotebookPanel (Quotes & Review) */
+.ivh-notebook-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	padding-right: 4px;
+}
+
+.ivh-nb-card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.ivh-nb-quote-composer {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.ivh-nb-quote-meta-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.ivh-nb-speaker-input {
+	flex: 1 1 160px;
+}
+
+.ivh-nb-quotes-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.ivh-nb-quote-item {
+	padding: 12px 14px;
+	border-radius: 10px;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-left: 3px solid var(--ivh-accent);
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.ivh-nb-quote-text {
+	margin: 0;
+	padding: 0;
+	border: none;
+	font-style: italic;
+	font-size: 0.88rem;
+	line-height: 1.55;
+	color: var(--text-normal);
+}
+
+.ivh-nb-quote-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.ivh-nb-quote-tags {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.ivh-nb-review-editor {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.ivh-nb-review-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+.ivh-nb-review-rendered {
+	padding: 10px 12px;
+	border-radius: 9px;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	font-size: 0.86rem;
+	line-height: 1.58;
+}
+
+.ivh-nb-review-rendered p:first-child {
+	margin-top: 0;
+}
+
+.ivh-nb-review-rendered p:last-child {
+	margin-bottom: 0;
+}
+
+/* Gallery Tab & Dropzone */
+.ivh-gallery-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	padding-right: 4px;
+}
+
+.ivh-gallery-dropzone {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	padding: 18px 16px;
+	border-radius: 12px;
+	border: 1.5px dashed var(--background-modifier-border);
+	background: var(--background-secondary);
+	text-align: center;
+	cursor: pointer;
+	transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.ivh-gallery-dropzone:hover,
+.ivh-gallery-dropzone.is-dragover {
+	border-color: var(--ivh-accent);
+	background: var(--ivh-accent-soft);
+}
+
+.ivh-gallery-dropzone span {
+	font-size: 1.35rem;
+}
+
+.ivh-gallery-dropzone strong {
+	font-size: 0.85rem;
+}
+
+.ivh-gallery-dropzone small {
+	font-size: 0.74rem;
+	color: var(--text-muted);
+}
+
+.ivh-gallery-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	gap: 10px;
+}
+
+.ivh-gallery-tile {
+	position: relative;
+	border-radius: 10px;
+	overflow: hidden;
+	border: 1px solid var(--background-modifier-border);
+	background: var(--background-primary);
+	aspect-ratio: 4 / 3;
+}
+
+button.ivh-gallery-thumb-btn {
+	width: 100%;
+	height: 100% !important;
+	padding: 0 !important;
+	border: none !important;
+	background: transparent !important;
+	cursor: pointer;
+	box-shadow: none !important;
+	display: block;
+}
+
+button.ivh-gallery-thumb-btn img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+	transition: transform 0.18s ease;
+}
+
+.ivh-gallery-tile:hover button.ivh-gallery-thumb-btn img {
+	transform: scale(1.04);
+}
+
+.ivh-gallery-tile-del {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	z-index: 2;
+}
+
+button.ivh-gallery-del-btn {
+	width: 24px;
+	height: 24px !important;
+	padding: 0 !important;
+	border-radius: 6px !important;
+	border: 1px solid rgba(255, 255, 255, 0.2) !important;
+	background: rgba(12, 14, 20, 0.78) !important;
+	color: #f8fafc !important;
+	font-size: 0.92rem !important;
+	cursor: pointer;
+	box-shadow: none !important;
+	opacity: 0;
+	transition: opacity 0.14s ease, background 0.14s ease;
+}
+
+.ivh-gallery-tile:hover button.ivh-gallery-del-btn,
+button.ivh-gallery-del-btn:focus-visible {
+	opacity: 1;
+}
+
+button.ivh-gallery-del-btn:hover {
+	background: rgba(239, 68, 68, 0.85) !important;
+}
+
+/* Gallery Fullscreen Lightbox */
+.ivh-lightbox-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 95;
+	background: rgba(5, 7, 11, 0.92);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 18px;
+}
+
+.ivh-lightbox-shell {
+	width: min(1320px, 96vw);
+	height: min(920px, 94vh);
+	display: flex;
+	flex-direction: column;
+	background: #0d1017;
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	border-radius: 16px;
+	overflow: hidden;
+	box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78);
+}
+
+.ivh-lightbox-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 12px 18px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+	background: rgba(16, 19, 27, 0.95);
+	color: #f8fafc;
+}
+
+.ivh-lightbox-meta {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.ivh-lightbox-counter {
+	padding: 2px 9px;
+	border-radius: 999px;
+	background: var(--ivh-accent);
+	color: var(--ivh-accent-fg, #141414);
+	font-size: 0.74rem;
+	font-weight: 800;
+}
+
+.ivh-lightbox-title {
+	font-size: 0.92rem;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.ivh-lightbox-filename {
+	font-size: 0.76rem;
+	color: rgba(226, 232, 240, 0.65);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.ivh-lightbox-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.ivh-lightbox-stage {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 18px 60px;
+	overflow: hidden;
+}
+
+.ivh-lightbox-stage.is-zoomed {
+	overflow: auto;
+	align-items: flex-start;
+	justify-content: flex-start;
+	padding: 18px;
+}
+
+.ivh-lightbox-img {
+	max-width: 100%;
+	max-height: 100%;
+	object-fit: contain;
+	border-radius: 8px;
+	cursor: zoom-in;
+}
+
+.ivh-lightbox-img.is-zoomed {
+	max-width: none;
+	max-height: none;
+	cursor: zoom-out;
+}
+
+button.ivh-lightbox-nav {
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	width: 42px;
+	height: 54px !important;
+	padding: 0 !important;
+	border-radius: 10px !important;
+	border: 1px solid rgba(255, 255, 255, 0.2) !important;
+	background: rgba(14, 17, 24, 0.8) !important;
+	color: #ffffff !important;
+	font-size: 1.6rem !important;
+	cursor: pointer;
+	box-shadow: none !important;
+	z-index: 3;
+}
+
+button.ivh-lightbox-nav:hover {
+	background: var(--ivh-accent) !important;
+	color: var(--ivh-accent-fg, #141414) !important;
+}
+
+button.ivh-lightbox-nav.is-prev {
+	left: 12px;
+}
+
+button.ivh-lightbox-nav.is-next {
+	right: 12px;
+}
+
+/* Series Banner Modal & Series Visual Headers */
+.ivh-modal-series-banner {
+	width: min(820px, 94vw);
+	max-height: 90vh;
+	background: var(--background-primary);
+	border: 1px solid var(--ivh-accent-border);
+	border-radius: 18px;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+}
+
+.ivh-sbm-body {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.ivh-sbm-desc {
+	margin: 0;
+	line-height: 1.45;
+}
+
+.ivh-sbm-preview.is-dragover {
+	border-color: var(--ivh-accent);
+	box-shadow: 0 0 0 2px var(--ivh-accent-soft);
+}
+
+.ivh-sbm-empty-preview {
+	width: 100%;
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	color: var(--text-muted);
+	text-align: center;
+	padding: 16px;
+}
+
+.ivh-sbm-empty-preview span {
+	font-size: 1.8rem;
+}
+
+.ivh-sbm-saved-section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.ivh-sbm-saved-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	gap: 8px;
+	max-height: 210px;
+	overflow-y: auto;
+	padding-right: 4px;
+}
+
+.ivh-sbm-saved-grid.is-compact {
+	max-height: 150px;
+}
+
+button.ivh-sbm-saved-tile {
+	display: flex !important;
+	flex-direction: column;
+	align-items: stretch !important;
+	justify-content: flex-start !important;
+	height: auto !important;
+	padding: 0 !important;
+	overflow: hidden;
+	border-radius: 9px !important;
+	border: 1.5px solid var(--background-modifier-border) !important;
+	background: var(--background-secondary) !important;
+	color: var(--text-normal) !important;
+	cursor: pointer;
+	box-shadow: none !important;
+	text-align: left;
+}
+
+button.ivh-sbm-saved-tile:hover,
+button.ivh-sbm-saved-tile.is-selected {
+	border-color: var(--ivh-accent) !important;
+}
+
+button.ivh-sbm-saved-tile img {
+	width: 100%;
+	height: 62px;
+	object-fit: cover;
+	display: block;
+}
+
+button.ivh-sbm-saved-tile span {
+	padding: 4px 7px;
+	font-size: 0.69rem;
+	color: var(--text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.ivh-series-banner-apply-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+	padding: 9px 12px;
+	border-radius: 10px;
+	background: var(--ivh-accent-soft);
+	border: 1px solid var(--ivh-accent-border);
+}
+
+.ivh-series-card-banner {
+	margin: -15px -15px 2px -15px;
+	height: 76px;
+	overflow: hidden;
+	border-radius: 13px 13px 0 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+	position: relative;
+}
+
+.ivh-series-card-banner img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+	filter: brightness(0.84);
+}
+
+.ivh-series-footer-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.ivh-series-banner.has-banner-bg {
+	position: relative;
+	overflow: hidden;
+}
+
+.ivh-sb-bg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	opacity: 0.48;
+	pointer-events: none;
+}
+
+.ivh-sb-scrim {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(95deg, rgba(11, 13, 18, 0.92) 0%, rgba(11, 13, 18, 0.7) 100%);
+	pointer-events: none;
+}
+
+.ivh-series-banner.has-banner-bg .ivh-sb-left,
+.ivh-series-banner.has-banner-bg .ivh-sb-actions {
+	position: relative;
+	z-index: 1;
+}
+
+.ivh-series-banner.has-banner-bg .ivh-sb-title {
+	color: #ffffff;
+}
+
 .ivh-add-preview-poster img {
 	width: 100%;
 	height: 100%;

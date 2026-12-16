@@ -1,14 +1,18 @@
 import React, { useMemo } from "react";
 import { useI18n } from "../../i18n/react";
 import { buildSagaGroups, buildSeriesGroups } from "../../data/seriesTracker";
-import type { SortOption, WorkRecord } from "../../types/work";
+import { getSeriesBannerForName } from "../../data/seriesBanners";
+import type { SeriesBannerConfig, SortOption, WorkRecord } from "../../types/work";
 
 interface SeriesBannerProps {
 	allWorks: WorkRecord[];
 	seriesName: string | null;
 	collectionName: string | null;
+	seriesBanners?: Record<string, SeriesBannerConfig>;
+	resolveBannerUrl?: (path: string) => string | null;
 	currentSort: SortOption;
 	onSortByVolume: () => void;
+	onEditSeriesBanner?: (seriesName: string) => void;
 	onClear: () => void;
 }
 
@@ -16,8 +20,11 @@ export const SeriesBanner: React.FC<SeriesBannerProps> = ({
 	allWorks,
 	seriesName,
 	collectionName,
+	seriesBanners,
+	resolveBannerUrl,
 	currentSort,
 	onSortByVolume,
+	onEditSeriesBanner,
 	onClear,
 }) => {
 	const { L } = useI18n();
@@ -52,8 +59,23 @@ export const SeriesBanner: React.FC<SeriesBannerProps> = ({
 	const readPct = seriesInfo ? seriesInfo.readPct : sagaInfo!.readPct;
 	const avgRating = seriesInfo ? seriesInfo.avgRating : sagaInfo!.avgRating;
 
+	const bannerCfg = seriesInfo ? getSeriesBannerForName(seriesInfo.name, seriesBanners) : null;
+	const bannerImgUrl =
+		bannerCfg && resolveBannerUrl ? resolveBannerUrl(bannerCfg.hero) : null;
+
 	return (
-		<div className="ivh-series-banner">
+		<div className={`ivh-series-banner ${bannerImgUrl ? "has-banner-bg" : ""}`}>
+			{bannerImgUrl ? (
+				<>
+					<img
+						src={bannerImgUrl}
+						alt=""
+						className="ivh-sb-bg"
+						style={{ objectPosition: `center ${bannerCfg?.heroPosition ?? 50}%` }}
+					/>
+					<div className="ivh-sb-scrim" />
+				</>
+			) : null}
 			<div className="ivh-sb-left">
 				<span className="ivh-panel-kicker">
 					{seriesInfo ? `📚 ${L("SÉRIE", "SERIES")}` : `🌌 ${L("SAGA / COLEÇÃO", "SAGA / COLLECTION")}`}
@@ -83,6 +105,15 @@ export const SeriesBanner: React.FC<SeriesBannerProps> = ({
 			</div>
 
 			<div className="ivh-sb-actions">
+				{seriesInfo && onEditSeriesBanner ? (
+					<button
+						type="button"
+						className="ivh-btn ivh-btn-subtle"
+						onClick={() => onEditSeriesBanner(seriesInfo.name)}
+					>
+						🖼️ Banner
+					</button>
+				) : null}
 				{seriesInfo ? (
 					<button
 						type="button"

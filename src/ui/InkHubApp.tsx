@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Notice, TFile, WorkspaceLeaf } from "obsidian";
+import { MarkdownRenderer, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import type InkVaultHubPlugin from "../main";
 import { getIntlLocale, getSystemLanguage } from "../i18n";
 import { I18nProvider, useI18n } from "../i18n/react";
@@ -7,8 +7,10 @@ import {
 	indexVaultSubscriptions,
 	indexVaultWorks,
 	loadVaultReadingSessions,
+	resolveVaultAssetUrl,
 } from "../data/vaultIndex";
 import type { ReadingSessionInput } from "../data/showcase";
+import { getSeriesBannerForName, normalizeSeriesBannerKey } from "../data/seriesBanners";
 import {
 	applyFiltersAndSort,
 	computePublisherCounts,
@@ -24,12 +26,19 @@ import {
 	type HubNavSnapshot,
 } from "../data/navHistory";
 import {
+	addGalleryImageToWork,
+	addWorkQuote,
 	addWorkReadingLogEntry,
 	adjustSubscriptionReceived,
 	createWorkNote,
+	deleteWorkQuote,
 	deleteWorkReadingLogEntry,
 	markWorkAsArrived,
+	openDigitalWorkFile,
+	readWorkNotebook,
 	readWorkReadingLog,
+	removeGalleryImageFromWork,
+	saveWorkReview,
 	updateWorkFrontmatter,
 	workRecordToEditable,
 } from "../data/workWriter";
@@ -38,13 +47,19 @@ import {
 	type FilterState,
 	type HubTabId,
 	type InkVaultSettings,
+	type SeriesBannerConfig,
 	type ShowcaseLensId,
 	type SubscriptionRecord,
 	type ViewMode,
 	type WorkEditableFields,
 	type WorkRecord,
 } from "../types/work";
-import { downloadCoverToVault, saveLocalImageFileToVault } from "../data/coverDownloader";
+import {
+	downloadCoverToVault,
+	listSavedBannersInVault,
+	saveLocalImageFileToVault,
+	saveNonDestructiveAssetToVault,
+} from "../data/coverDownloader";
 import { FilterBar } from "./components/FilterBar";
 import { WorkGrid } from "./components/WorkGrid";
 import { WorkDetailModal } from "./components/WorkDetailModal";
@@ -52,6 +67,7 @@ import { AddWorkModal } from "./components/AddWorkModal";
 import { ShowcaseView } from "./components/ShowcaseView";
 import { SeriesView } from "./components/SeriesView";
 import { SeriesBanner } from "./components/SeriesBanner";
+import { SeriesBannerModal } from "./components/SeriesBannerModal";
 
 const InkHubInner: React.FC<{
 	plugin: InkVaultHubPlugin;
@@ -74,6 +90,7 @@ const InkHubInner: React.FC<{
 	const [viewMode, setViewMode] = useState<ViewMode>(settings.defaultViewMode);
 	const [selectedWorkPath, setSelectedWorkPath] = useState<string | null>(null);
 	const [isCreating, setIsCreating] = useState(false);
+	const [editingBannerSeries, setEditingBannerSeries] = useState<string | null>(null);
 	const [navHistory, setNavHistory] = useState<HubNavHistory>(() => createEmptyHistory());
 
 	const currentSnapshotRef = useRef<HubNavSnapshot>({
@@ -397,11 +414,113 @@ const InkHubInner: React.FC<{
 			kind: "cover" | "hero",
 			titleHint: string
 		): Promise<{ vaultPath: string; previewUrl: string }> => {
-			const folder =
-				kind === "hero"
-					? `${plugin.settings.coversFolder || "assets/covers"}/heroes`
-					: plugin.settings.coversFolder || "assets/covers";
-			return saveLocalImageFileToVault(plugin.app, file, titleHint, folder);
+			if (kind === "hero") {
+				const heroFolder = `${plugin.settings.coversFolder || "assets/covers"}/heroes`;
+				return saveNonDestructiveAssetToVault(plugin.app, file, titleHint, heroFolder);
+			}
+			const coverFolder = plugin.settings.coversFolder || "assets/covers";
+			return saveLocalImageFileToVault(plugin.app, file, titleHint, coverFolder);
+		},
+		[plugin]
+	);
+
+	const handleListSavedBanners = useCallback(
+		() => listSavedBannersInVault(plugin.app, plugin.settings.coversFolder),
+		[plugin]
+	);
+
+	const handleSaveSeriesBanner = useCallback(
+		async (seriesName: string, config: SeriesBannerConfig | null) => {
+			const key = normalizeSeriesBannerKey(seriesName);
+			if (!key) return;
+			const nextMap: Record<string, SeriesBannerConfig> = {
+				...(plugin.settings.seriesBanners ?? {}),
+			};
+			if (config && config.hero.trim()) {
+				nextMap[key] = config;
+				await plugin.updateSettings({ seriesBanners: nextMap });
+				new Notice(t("seriesBanner.savedNotice", { series: seriesName }));
+			} else {
+				delete nextMap[key];
+				await plugin.updateSettings({ seriesBanners: nextMap });
+				new Notice(t("seriesBanner.removedNotice", { series: seriesName }));
+			}
+			setWorks(indexVaultWorks(plugin.app, plugin.settings));
+		},
+		[plugin, t]
+	);
+
+	const handleResolveBannerUrl = useCallback(
+		(rawPath: string) => resolveVaultAssetUrl(plugin.app, rawPath, ""),
+		[plugin]
+	);
+
+	const handleLoadNotebook = useCallback(
+		(filePath: string) => readWorkNotebook(plugin.app, filePath),
+		[plugin]
+	);
+
+	const handleAddQuote = useCallback(
+		async (
+			work: WorkRecord,
+			entry: { text: string; page: number | null; speaker: string }
+		) => {
+			const updated = await addWorkQuote(plugin.app, work, entry, locale);
+			new Notice(t("notebook.quoteAdded"));
+			setWorks(indexVaultWorks(plugin.app, plugin.settings));
+			return updated;
+		},
+		[plugin, locale, t]
+	);
+
+	const handleDeleteQuote = useCallback(
+		async (work: WorkRecord, rawLine: string) => {
+			return deleteWorkQuote(plugin.app, work, rawLine);
+		},
+		[plugin]
+	);
+
+	const handleSaveReview = useCallback(
+		async (work: WorkRecord, reviewText: string) => {
+			const updated = await saveWorkReview(plugin.app, work, reviewText, locale);
+			new Notice(t("notebook.reviewSaved"));
+			setWorks(indexVaultWorks(plugin.app, plugin.settings));
+			return updated;
+		},
+		[plugin, locale, t]
+	);
+
+	const handleAddGalleryImage = useCallback(
+		async (work: WorkRecord, file: Blob & { name?: string }) => {
+			await addGalleryImageToWork(plugin.app, work, file, plugin.settings);
+			new Notice(t("gallery.added"));
+			setWorks(indexVaultWorks(plugin.app, plugin.settings));
+		},
+		[plugin, t]
+	);
+
+	const handleRemoveGalleryImage = useCallback(
+		async (work: WorkRecord, vaultPath: string) => {
+			await removeGalleryImageFromWork(plugin.app, work, vaultPath);
+			new Notice(t("gallery.removed"));
+			setWorks(indexVaultWorks(plugin.app, plugin.settings));
+		},
+		[plugin, t]
+	);
+
+	const handleOpenDigitalFile = useCallback(
+		async (work: WorkRecord) => {
+			const res = await openDigitalWorkFile(plugin.app, work.arquivoLeitura, work.filePath);
+			if (!res.ok) {
+				new Notice(t("reader.notFound", { error: res.error ?? "?" }));
+			}
+		},
+		[plugin, t]
+	);
+
+	const handleRenderMarkdown = useCallback(
+		async (markdown: string, el: HTMLElement, sourcePath: string) => {
+			await MarkdownRenderer.render(plugin.app, markdown, el, sourcePath, plugin);
 		},
 		[plugin]
 	);
@@ -537,7 +656,7 @@ const InkHubInner: React.FC<{
 		[plugin]
 	);
 
-	const modalOpen = Boolean(selectedWork || isCreating);
+	const modalOpen = Boolean(selectedWork || isCreating || editingBannerSeries);
 
 	const rootStyle = useMemo(
 		() =>
@@ -591,8 +710,11 @@ const InkHubInner: React.FC<{
 									allWorks={works}
 									seriesName={filters.series}
 									collectionName={filters.collection}
+									seriesBanners={settings.seriesBanners}
+									resolveBannerUrl={handleResolveBannerUrl}
 									currentSort={filters.sort}
 									onSortByVolume={() => handleFiltersChange({ sort: "volume-asc" })}
+									onEditSeriesBanner={(name) => setEditingBannerSeries(name)}
 									onClear={() =>
 										handleFiltersChange({ series: null, collection: null })
 									}
@@ -633,7 +755,10 @@ const InkHubInner: React.FC<{
 					{activeTab === "series" ? (
 						<SeriesView
 							works={works}
+							seriesBanners={settings.seriesBanners}
+							resolveBannerUrl={handleResolveBannerUrl}
 							onSelectWork={handleSelectWork}
+							onEditSeriesBanner={(name) => setEditingBannerSeries(name)}
 							onOpenSeriesInLibrary={handleFilterBySeries}
 							onOpenSagaInLibrary={handleFilterByCollection}
 						/>
@@ -679,9 +804,40 @@ const InkHubInner: React.FC<{
 					onOpenNote={handleOpenNote}
 					onUploadImage={handleUploadImage}
 					onDownloadCoverUrl={handleDownloadCoverUrl}
+					onListSavedBanners={handleListSavedBanners}
+					onSaveSeriesBanner={handleSaveSeriesBanner}
+					onLoadNotebook={handleLoadNotebook}
+					onAddQuote={handleAddQuote}
+					onDeleteQuote={handleDeleteQuote}
+					onSaveReview={handleSaveReview}
+					onAddGalleryImage={handleAddGalleryImage}
+					onRemoveGalleryImage={handleRemoveGalleryImage}
+					onOpenDigitalFile={handleOpenDigitalFile}
+					onRenderMarkdown={handleRenderMarkdown}
 					onFilterBySeries={handleFilterBySeries}
 					onFilterByCollection={handleFilterByCollection}
 					onFilterByCreator={handleFilterByCreator}
+				/>
+			) : null}
+
+			{editingBannerSeries ? (
+				<SeriesBannerModal
+					seriesName={editingBannerSeries}
+					currentConfig={getSeriesBannerForName(editingBannerSeries, settings.seriesBanners)}
+					currentPreviewUrl={(() => {
+						const cfg = getSeriesBannerForName(
+							editingBannerSeries,
+							settings.seriesBanners
+						);
+						return cfg ? handleResolveBannerUrl(cfg.hero) : null;
+					})()}
+					modalHeroHeightPx={settings.modalHeroHeightPx}
+					onListSavedBanners={handleListSavedBanners}
+					onUploadBannerFile={(file, series) =>
+						handleUploadImage(file, "hero", `${series}-banner`)
+					}
+					onSaveSeriesBanner={handleSaveSeriesBanner}
+					onClose={() => setEditingBannerSeries(null)}
 				/>
 			) : null}
 

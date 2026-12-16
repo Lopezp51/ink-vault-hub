@@ -23,13 +23,19 @@ import {
 	searchManga,
 } from "../../providers/searchProviders";
 import type { WorkSearchCandidate } from "../../providers/types";
+import type { SavedBannerItem } from "../../data/coverDownloader";
+import { detectDigitalFormat } from "../../data/digitalReader";
+import type { WorkNotebookData } from "../../data/workNotebook";
 import { StarRating } from "./StarRating";
+import { WorkNotebookPanel } from "./WorkNotebookPanel";
+import { GalleryLightbox } from "./GalleryLightbox";
 import type {
 	CanonicalWorkType,
 	HeroFitMode,
 	InkVaultSettings,
 	OwnershipStatus,
 	ReadingStatus,
+	SeriesBannerConfig,
 	WorkEditableFields,
 	WorkMedia,
 	WorkPace,
@@ -37,6 +43,7 @@ import type {
 } from "../../types/work";
 
 type EditTabId = "general" | "edition" | "ownership" | "media";
+type CenterTabId = "diary" | "notes" | "gallery";
 
 const RATING_STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 
@@ -214,6 +221,19 @@ interface WorkDetailModalProps {
 		imageUrl: string,
 		titleHint: string
 	) => Promise<{ vaultPath: string; previewUrl: string } | null>;
+	onListSavedBanners?: () => Promise<SavedBannerItem[]>;
+	onSaveSeriesBanner?: (seriesName: string, config: SeriesBannerConfig | null) => Promise<void>;
+	onLoadNotebook?: (filePath: string) => Promise<WorkNotebookData>;
+	onAddQuote?: (
+		work: WorkRecord,
+		entry: { text: string; page: number | null; speaker: string }
+	) => Promise<WorkNotebookData>;
+	onDeleteQuote?: (work: WorkRecord, rawLine: string) => Promise<WorkNotebookData>;
+	onSaveReview?: (work: WorkRecord, reviewText: string) => Promise<WorkNotebookData>;
+	onAddGalleryImage?: (work: WorkRecord, file: Blob & { name?: string }) => Promise<void>;
+	onRemoveGalleryImage?: (work: WorkRecord, vaultPath: string) => Promise<void>;
+	onOpenDigitalFile?: (work: WorkRecord) => Promise<void>;
+	onRenderMarkdown?: (markdown: string, el: HTMLElement, sourcePath: string) => Promise<void>;
 	onFilterBySeries?: (series: string) => void;
 	onFilterByCollection?: (collection: string) => void;
 	onFilterByCreator?: (creator: string) => void;
@@ -236,6 +256,16 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 	onOpenNote,
 	onUploadImage,
 	onDownloadCoverUrl,
+	onListSavedBanners,
+	onSaveSeriesBanner,
+	onLoadNotebook,
+	onAddQuote,
+	onDeleteQuote,
+	onSaveReview,
+	onAddGalleryImage,
+	onRemoveGalleryImage,
+	onOpenDigitalFile,
+	onRenderMarkdown,
 	onFilterBySeries,
 	onFilterByCollection,
 	onFilterByCreator,
@@ -254,14 +284,29 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 
 	const [isEditing, setIsEditing] = useState(isCreateMode);
 	const [editTab, setEditTab] = useState<EditTabId>("general");
+	const [centerTab, setCenterTab] = useState<CenterTabId>("diary");
 	const [draft, setDraft] = useState<WorkEditableFields>(() =>
 		work ? workRecordToEditable(work) : createEmptyWorkDraft()
 	);
 	const [saving, setSaving] = useState(false);
 	const [uploadingKind, setUploadingKind] = useState<"cover" | "hero" | null>(null);
 	const [uploadedHeroPreview, setUploadedHeroPreview] = useState<string | null>(null);
+	const [savedBanners, setSavedBanners] = useState<SavedBannerItem[]>([]);
+	const [applyingSeriesBanner, setApplyingSeriesBanner] = useState(false);
 	const coverFileInputRef = useRef<HTMLInputElement | null>(null);
 	const heroFileInputRef = useRef<HTMLInputElement | null>(null);
+	const digitalFileInputRef = useRef<HTMLInputElement | null>(null);
+	const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
+
+	// Notebook (Quotes & Review) & Gallery Lightbox state
+	const [notebook, setNotebook] = useState<WorkNotebookData>({
+		quotes: [],
+		review: "",
+	});
+	const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+	const [uploadingGallery, setUploadingGallery] = useState(false);
+	const [draggingGallery, setDraggingGallery] = useState(false);
+	const [confirmDeleteGalleryPath, setConfirmDeleteGalleryPath] = useState<string | null>(null);
 
 	// Inline API cover/metadata enrichment drawer inside Edit Mode
 	const [showLookup, setShowLookup] = useState(false);
@@ -293,12 +338,72 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 		setConfirmDeleteLine(null);
 		setIsEditing(isCreateMode);
 		setEditTab("general");
+		setCenterTab("diary");
 		setUploadedHeroPreview(null);
+		setLightboxIdx(null);
+		setConfirmDeleteGalleryPath(null);
 		setShowLookup(false);
 		setLookupResults([]);
 		setLookupError(null);
 		setLookupFeedback(null);
 	}, [work?.filePath, isCreateMode]);
+
+	// Load notebook (Quotes & Review)
+	useEffect(() => {
+		let cancelled = false;
+		if (!work || isCreateMode || !onLoadNotebook) {
+			setNotebook({ quotes: [], review: "" });
+			return;
+		}
+		void onLoadNotebook(work.filePath).then((data) => {
+			if (!cancelled) setNotebook(data);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [work?.filePath, work?.mtime, isCreateMode, onLoadNotebook]);
+
+	// Load saved banners library when opening Media edit tab
+	useEffect(() => {
+		let cancelled = false;
+		if (!isEditing || editTab !== "media" || !onListSavedBanners) return;
+		void onListSavedBanners().then((items) => {
+			if (!cancelled) setSavedBanners(items);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [isEditing, editTab, onListSavedBanners]);
+
+	// Reset 2-click delete confirmation for gallery items
+	useEffect(() => {
+		if (!confirmDeleteGalleryPath) return;
+		const id = window.setTimeout(() => setConfirmDeleteGalleryPath(null), 4500);
+		return () => window.clearTimeout(id);
+	}, [confirmDeleteGalleryPath]);
+
+	// Allow Ctrl+V image upload when viewing the Gallery tab
+	useEffect(() => {
+		if (isEditing || centerTab !== "gallery" || !work || !onAddGalleryImage) return;
+		const onPaste = (e: ClipboardEvent) => {
+			const items = e.clipboardData?.items;
+			if (!items) return;
+			for (let i = 0; i < items.length; i++) {
+				const item = items[i];
+				if (item.type.startsWith("image/")) {
+					const blob = item.getAsFile();
+					if (blob) {
+						e.preventDefault();
+						setUploadingGallery(true);
+						void onAddGalleryImage(work, blob).finally(() => setUploadingGallery(false));
+						return;
+					}
+				}
+			}
+		};
+		window.addEventListener("paste", onPaste);
+		return () => window.removeEventListener("paste", onPaste);
+	}, [isEditing, centerTab, work, onAddGalleryImage]);
 
 	const openLookupDrawer = () => {
 		const nextMode: "isbn" | "books" | "manga" | "comics" = draft.isbn.trim()
@@ -419,16 +524,48 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 		setUploadingKind(kind);
 		try {
 			const noteTitleSeed = work?.fileName || draft.titulo || "obra";
-			const hint = kind === "hero" ? `${noteTitleSeed}-banner` : noteTitleSeed;
+			const hint = kind === "hero" ? `${draft.serie || noteTitleSeed}-banner` : noteTitleSeed;
 			const { vaultPath, previewUrl } = await onUploadImage(file, kind, hint);
 			if (kind === "cover") {
 				setDraft((prev) => ({ ...prev, cover: vaultPath }));
 			} else {
 				setDraft((prev) => ({ ...prev, hero: vaultPath }));
 				setUploadedHeroPreview(previewUrl);
+				if (onListSavedBanners) {
+					const refreshed = await onListSavedBanners();
+					setSavedBanners(refreshed);
+				}
 			}
 		} finally {
 			setUploadingKind(null);
+		}
+	};
+
+	const handleApplyHeroToSeries = async () => {
+		if (!onSaveSeriesBanner || !draft.serie.trim() || !draft.hero.trim()) return;
+		setApplyingSeriesBanner(true);
+		try {
+			await onSaveSeriesBanner(draft.serie.trim(), {
+				hero: draft.hero.trim(),
+				heroPosition: draft.heroPosition,
+				heroFit: draft.heroFit,
+			});
+		} finally {
+			setApplyingSeriesBanner(false);
+		}
+	};
+
+	const handleGalleryFilesUpload = async (files: FileList | File[]) => {
+		if (!work || !onAddGalleryImage) return;
+		const arr = Array.from(files).filter((f) => f.type.startsWith("image/"));
+		if (arr.length === 0) return;
+		setUploadingGallery(true);
+		try {
+			for (const f of arr) {
+				await onAddGalleryImage(work, f);
+			}
+		} finally {
+			setUploadingGallery(false);
 		}
 	};
 
@@ -634,6 +771,11 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 							{isCreateMode
 								? L("Nova Obra · Ink Vault", "New Work · Ink Vault")
 								: breadcrumbParts.join("  /  ")}
+							{!isCreateMode && work?.heroInheritedFromSeries ? (
+								<span className="ivh-hero-series-pill">
+									🖼️ {t("seriesBanner.inheritedBadge")}
+								</span>
+							) : null}
 						</div>
 						<div className="ivh-modal-actions">
 							{!isCreateMode && work && onOpenNote ? (
@@ -788,6 +930,26 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 										</div>
 									</div>
 
+									{work.arquivoLeitura && onOpenDigitalFile ? (
+										<button
+											type="button"
+											className="ivh-toggle-tile ivh-reader-tile"
+											onClick={() => void onOpenDigitalFile(work)}
+										>
+											<span className="ivh-tile-icon">📖</span>
+											<div>
+												<strong>
+													{t("reader.openBtn", {
+														format: detectDigitalFormat(work.arquivoLeitura),
+													})}
+												</strong>
+												<span>
+													{work.arquivoLeitura.split(/[\\/]/).pop() ?? work.arquivoLeitura}
+												</span>
+											</div>
+										</button>
+									) : null}
+
 									<div className="ivh-left-chips">
 										<span className="ivh-neutral-pill">
 											{getMediaLabel(work.midia)}
@@ -804,8 +966,51 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 								</div>
 							</aside>
 
-							{/* CENTER COLUMN — KPIs, INLINE READING LOG, DATES & NOTES */}
+							{/* CENTER COLUMN — 3 CLEAN SUB-TABS (DIARY & LOG | QUOTES & REVIEW | GALLERY) */}
 							<section className="ivh-studio-center">
+								<div className="ivh-center-tabs" role="tablist">
+									<button
+										type="button"
+										role="tab"
+										aria-selected={centerTab === "diary"}
+										className={`ivh-center-tab ${centerTab === "diary" ? "is-active" : ""}`}
+										onClick={() => setCenterTab("diary")}
+									>
+										<span>📖 {t("notebook.tab.diary")}</span>
+										{logEntries.length > 0 ? (
+											<span className="ivh-center-tab-badge">{logEntries.length}</span>
+										) : null}
+									</button>
+									<button
+										type="button"
+										role="tab"
+										aria-selected={centerTab === "notes"}
+										className={`ivh-center-tab ${centerTab === "notes" ? "is-active" : ""}`}
+										onClick={() => setCenterTab("notes")}
+									>
+										<span>💬 {t("notebook.tab.notes")}</span>
+										{notebook.quotes.length + (notebook.review ? 1 : 0) > 0 ? (
+											<span className="ivh-center-tab-badge">
+												{notebook.quotes.length + (notebook.review ? 1 : 0)}
+											</span>
+										) : null}
+									</button>
+									<button
+										type="button"
+										role="tab"
+										aria-selected={centerTab === "gallery"}
+										className={`ivh-center-tab ${centerTab === "gallery" ? "is-active" : ""}`}
+										onClick={() => setCenterTab("gallery")}
+									>
+										<span>🖼️ {t("notebook.tab.gallery")}</span>
+										{work.galleryUrls.length > 0 ? (
+											<span className="ivh-center-tab-badge">{work.galleryUrls.length}</span>
+										) : null}
+									</button>
+								</div>
+
+								{centerTab === "diary" ? (
+									<>
 								{/* Top 3 KPI Row (Zero Duplication) */}
 								<div className="ivh-studio-kpis">
 									<div className="ivh-panel-box ivh-kpi-card">
@@ -1146,6 +1351,126 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 											{L("OBSERVAÇÕES & SINOPSE", "NOTES & SYNOPSIS")}
 										</div>
 										<p className="ivh-modal-notes">{work.observacoes}</p>
+									</div>
+								) : null}
+									</>
+								) : null}
+
+								{centerTab === "notes" ? (
+									<WorkNotebookPanel
+										work={work}
+										notebook={notebook}
+										onAddQuote={async (entry) => {
+											if (!onAddQuote) return;
+											const updated = await onAddQuote(work, entry);
+											setNotebook(updated);
+										}}
+										onDeleteQuote={async (rawLine) => {
+											if (!onDeleteQuote) return;
+											const updated = await onDeleteQuote(work, rawLine);
+											setNotebook(updated);
+										}}
+										onSaveReview={async (text) => {
+											if (!onSaveReview) return;
+											const updated = await onSaveReview(work, text);
+											setNotebook(updated);
+										}}
+										onRenderMarkdown={onRenderMarkdown}
+									/>
+								) : null}
+
+								{centerTab === "gallery" ? (
+									<div className="ivh-gallery-panel">
+										<input
+											ref={galleryFileInputRef}
+											type="file"
+											accept="image/*"
+											multiple
+											style={{ display: "none" }}
+											onChange={(e) => {
+												if (e.target.files) void handleGalleryFilesUpload(e.target.files);
+												e.target.value = "";
+											}}
+										/>
+
+										<div
+											className={`ivh-gallery-dropzone ${
+												draggingGallery ? "is-dragover" : ""
+											}`}
+											role="button"
+											tabIndex={0}
+											onClick={() => galleryFileInputRef.current?.click()}
+											onKeyDown={(e) => {
+												if (e.key === "Enter" || e.key === " ") {
+													e.preventDefault();
+													galleryFileInputRef.current?.click();
+												}
+											}}
+											onDragOver={(e) => {
+												e.preventDefault();
+												setDraggingGallery(true);
+											}}
+											onDragLeave={() => setDraggingGallery(false)}
+											onDrop={(e) => {
+												e.preventDefault();
+												setDraggingGallery(false);
+												if (e.dataTransfer.files) {
+													void handleGalleryFilesUpload(e.dataTransfer.files);
+												}
+											}}
+										>
+											<span>🖼️</span>
+											<strong>
+												{uploadingGallery
+													? L("Salvando imagem...", "Saving image...")
+													: `+ ${t("gallery.addImage")}`}
+											</strong>
+											<small>{t("gallery.dropHint")}</small>
+										</div>
+
+										{work.galleryUrls.length > 0 ? (
+											<div className="ivh-gallery-grid">
+												{work.galleryUrls.map((item, idx) => (
+													<div key={item.path} className="ivh-gallery-tile">
+														<button
+															type="button"
+															className="ivh-gallery-thumb-btn"
+															onClick={() => setLightboxIdx(idx)}
+															title={item.path.split("/").pop() ?? item.path}
+														>
+															<img src={item.url} alt="" loading="lazy" />
+														</button>
+														{onRemoveGalleryImage ? (
+															<div className="ivh-gallery-tile-del">
+																{confirmDeleteGalleryPath === item.path ? (
+																	<button
+																		type="button"
+																		className="ivh-log-confirm-btn"
+																		onClick={() => {
+																			setConfirmDeleteGalleryPath(null);
+																			void onRemoveGalleryImage(work, item.path);
+																		}}
+																	>
+																		{L("Remover?", "Remove?")}
+																	</button>
+																) : (
+																	<button
+																		type="button"
+																		className="ivh-gallery-del-btn"
+																		onClick={() =>
+																			setConfirmDeleteGalleryPath(item.path)
+																		}
+																		title={L("Remover da galeria", "Remove from gallery")}
+																	>
+																		×
+																	</button>
+																)}
+															</div>
+														) : null}
+													</div>
+												))}
+											</div>
+										) : null}
 									</div>
 								) : null}
 							</section>
@@ -2355,6 +2680,56 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 										</select>
 									</label>
 
+									{draft.serie.trim() && draft.hero.trim() && onSaveSeriesBanner ? (
+										<div className="ivh-form-field ivh-span-2">
+											<div className="ivh-series-banner-apply-bar">
+												<span className="ivh-sc-muted">
+													{L(
+														`Quer usar este banner em todos os volumes de "${draft.serie}"?`,
+														`Use this banner for all volumes of "${draft.serie}"?`
+													)}
+												</span>
+												<button
+													type="button"
+													className="ivh-btn ivh-btn-subtle"
+													disabled={applyingSeriesBanner}
+													onClick={() => void handleApplyHeroToSeries()}
+												>
+													🖼️ {t("seriesBanner.applyBtn")}
+												</button>
+											</div>
+										</div>
+									) : null}
+
+									{savedBanners.length > 0 ? (
+										<div className="ivh-form-field ivh-span-2">
+											<span>
+												{t("seriesBanner.savedLibrary", {
+													count: savedBanners.length,
+												})}
+											</span>
+											<div className="ivh-sbm-saved-grid is-compact">
+												{savedBanners.slice(0, 12).map((item) => (
+													<button
+														key={item.vaultPath}
+														type="button"
+														className={`ivh-sbm-saved-tile ${
+															draft.hero === item.vaultPath ? "is-selected" : ""
+														}`}
+														title={item.fileName}
+														onClick={() => {
+															setDraft({ ...draft, hero: item.vaultPath });
+															setUploadedHeroPreview(item.previewUrl);
+														}}
+													>
+														<img src={item.previewUrl} alt={item.fileName} loading="lazy" />
+														<span>{item.fileName}</span>
+													</button>
+												))}
+											</div>
+										</div>
+									) : null}
+
 									{heroImage ? (
 										<div className="ivh-form-field ivh-span-2">
 											<span>
@@ -2383,6 +2758,57 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 										</div>
 									) : null}
 
+									<input
+										ref={digitalFileInputRef}
+										type="file"
+										accept=".pdf,.cbz,.cbr,.epub"
+										style={{ display: "none" }}
+										onChange={(e) => {
+											const f = e.target.files?.[0] as (File & { path?: string }) | undefined;
+											if (f) {
+												const pickedPath = f.path || f.name;
+												setDraft({ ...draft, arquivoLeitura: pickedPath });
+											}
+											e.target.value = "";
+										}}
+									/>
+									<div className="ivh-form-field ivh-span-2">
+										<span>
+											{L(
+												"Arquivo digital opcional (PDF, CBZ, CBR, EPUB — caminho na vault ou no PC)",
+												"Optional digital file (PDF, CBZ, CBR, EPUB — vault or OS path)"
+											)}
+										</span>
+										<div className="ivh-file-input-row">
+											<input
+												type="text"
+												className="ivh-input"
+												value={draft.arquivoLeitura}
+												placeholder="Ex.: D:\Quadrinhos\Batman 01.cbz ou Acervo/PDF/livro.pdf"
+												onChange={(e) =>
+													setDraft({ ...draft, arquivoLeitura: e.target.value })
+												}
+											/>
+											<button
+												type="button"
+												className="ivh-btn ivh-btn-subtle"
+												onClick={() => digitalFileInputRef.current?.click()}
+											>
+												📁 {L("Escolher...", "Browse...")}
+											</button>
+											{draft.arquivoLeitura ? (
+												<button
+													type="button"
+													className="ivh-btn ivh-btn-subtle"
+													onClick={() => setDraft({ ...draft, arquivoLeitura: "" })}
+													title={L("Remover vínculo", "Unlink file")}
+												>
+													✕
+												</button>
+											) : null}
+										</div>
+									</div>
+
 									<label className="ivh-form-field ivh-span-2">
 										<span>{L("Observações / Sinopse", "Notes / Synopsis")}</span>
 										<textarea
@@ -2402,6 +2828,16 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 					)}
 				</div>
 			</div>
+
+			{lightboxIdx !== null && work && work.galleryUrls.length > 0 ? (
+				<GalleryLightbox
+					workTitle={work.titulo}
+					items={work.galleryUrls}
+					activeIndex={lightboxIdx}
+					onChangeIndex={setLightboxIdx}
+					onClose={() => setLightboxIdx(null)}
+				/>
+			) : null}
 		</div>
 	);
 };

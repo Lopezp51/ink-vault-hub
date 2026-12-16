@@ -2,21 +2,28 @@ import React, { useMemo, useState } from "react";
 import { useI18n } from "../../i18n/react";
 import { WORK_TYPES } from "../../data/publishersAndTypes";
 import { buildSagaGroups, buildSeriesGroups, type VolumeSlot } from "../../data/seriesTracker";
-import type { SeriesModeId, WorkRecord, WorkTypeId } from "../../types/work";
+import { getSeriesBannerForName } from "../../data/seriesBanners";
+import type { SeriesBannerConfig, SeriesModeId, WorkRecord, WorkTypeId } from "../../types/work";
 
 type SeriesFilterId = "all" | "gaps" | "reading" | "complete";
 type SeriesSortId = "volumes" | "gaps" | "readPct" | "title";
 
 interface SeriesViewProps {
 	works: WorkRecord[];
+	seriesBanners?: Record<string, SeriesBannerConfig>;
+	resolveBannerUrl?: (path: string) => string | null;
 	onSelectWork: (work: WorkRecord) => void;
+	onEditSeriesBanner?: (seriesName: string) => void;
 	onOpenSeriesInLibrary: (seriesName: string) => void;
 	onOpenSagaInLibrary: (sagaName: string) => void;
 }
 
 export const SeriesView: React.FC<SeriesViewProps> = ({
 	works,
+	seriesBanners,
+	resolveBannerUrl,
 	onSelectWork,
+	onEditSeriesBanner,
 	onOpenSeriesInLibrary,
 	onOpenSagaInLibrary,
 }) => {
@@ -317,8 +324,24 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 					</div>
 
 					<div className="ivh-series-grid">
-						{visibleSeries.map((g) => (
+						{visibleSeries.map((g) => {
+							const bannerCfg = getSeriesBannerForName(g.name, seriesBanners);
+							const bannerUrl =
+								bannerCfg && resolveBannerUrl ? resolveBannerUrl(bannerCfg.hero) : null;
+							return (
 							<article key={g.key} className="ivh-series-card">
+								{bannerUrl ? (
+									<div className="ivh-series-card-banner">
+										<img
+											src={bannerUrl}
+											alt=""
+											style={{
+												objectPosition: `center ${bannerCfg?.heroPosition ?? 50}%`,
+											}}
+											loading="lazy"
+										/>
+									</div>
+								) : null}
 								<div className="ivh-series-card-top">
 									{g.coverUrl ? (
 										<img src={g.coverUrl} alt={g.name} className="ivh-series-cover" />
@@ -412,16 +435,29 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 											? L("nota vinculada", "linked note")
 											: L("notas vinculadas", "linked notes")}
 									</span>
-									<button
-										type="button"
-										className="ivh-btn ivh-btn-subtle"
-										onClick={() => onOpenSeriesInLibrary(g.name)}
-									>
-										{L("Ver na Biblioteca", "Open in Library")} ↗
-									</button>
+									<div className="ivh-series-footer-actions">
+										{onEditSeriesBanner ? (
+											<button
+												type="button"
+												className="ivh-btn ivh-btn-subtle"
+												onClick={() => onEditSeriesBanner(g.name)}
+												title={L("Definir banner da série", "Set series banner")}
+											>
+												🖼️ Banner
+											</button>
+										) : null}
+										<button
+											type="button"
+											className="ivh-btn ivh-btn-subtle"
+											onClick={() => onOpenSeriesInLibrary(g.name)}
+										>
+											{L("Ver na Biblioteca", "Open in Library")} ↗
+										</button>
+									</div>
 								</div>
 							</article>
-						))}
+							);
+						})}
 					</div>
 				</>
 			) : (
