@@ -26,8 +26,9 @@
 - [x] **Fase 3 — Cadastro & Busca Inteligente nas 5 APIs Opcionais + ISBN:**
   - `AddWorkModal.tsx` (ISBN BrasilAPI→Google Books→Open Library, Livros, Mangás AniList/Jikan, HQs Comic Vine/Metron, Manual + download automático de capa em `assets/covers/<nome-da-nota>` sobrescrevendo existente + seletor de arquivo/arrastar/`Ctrl+V` + `revisado: false`)
   - Busca inline **"✨ Buscar capa / metadados"** também no Modo Edição do `WorkDetailModal.tsx` (*Só capa* ou *Preencher vazios + capa*)
-- [ ] **Fase 4 — Caderno Vivo Editorial (Diário, Citações & Canvas) & Galeria / Leitor:**
+- [ ] **Fase 4 — Caderno Vivo Editorial (Diário, Citações & Canvas), Banners por Série & Galeria / Leitor:**
   - `WorkNotebookPanel.tsx` (`📖 Sessão pág. X`, `💬 Citação pág. X`, `📝 Resenha`, `.canvas` linkado)
+  - **Banners Compartilhados por Série (HQs, Mangás e Livros):** definir um banner padrão por série que se aplica automaticamente a todos os volumes/edições dela (com override opcional por volume); ao trocar o banner da série, todas as obras atualizam automaticamente **sem apagar/sobrescrever arquivos de banner antigos** (preservando o histórico local em `assets/` fora do Git para reaproveitar ou alternar)
   - `GalleryLightbox.tsx` + upload/`Ctrl+V` + abertura nativa de PDF/CBZ/EPUB
 - [ ] **Fase 5 — Listas Curadas, Ordens de Leitura & Triagem Rápida:**
   - `CuratedListsView.tsx` (*Ranking*, *Prateleira Livre* e *Ordem de Leitura / Cronologia* com Drag & Drop)
