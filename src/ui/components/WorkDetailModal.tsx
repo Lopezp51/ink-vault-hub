@@ -15,10 +15,19 @@ import {
 	getLocalTodayIso,
 	type ReadingLogEntry,
 } from "../../data/readingLog";
+import {
+	enrichComicVineCandidate,
+	lookupByIsbn,
+	searchBooks,
+	searchComics,
+	searchManga,
+} from "../../providers/searchProviders";
+import type { WorkSearchCandidate } from "../../providers/types";
 import { StarRating } from "./StarRating";
 import type {
 	CanonicalWorkType,
 	HeroFitMode,
+	InkVaultSettings,
 	OwnershipStatus,
 	ReadingStatus,
 	WorkEditableFields,
@@ -181,6 +190,7 @@ const InlineStarRating: React.FC<{
 interface WorkDetailModalProps {
 	work: WorkRecord | null;
 	isCreateMode?: boolean;
+	settings?: InkVaultSettings;
 	defaultAccent: string;
 	dynamicThemeEnabled: boolean;
 	modalHeroHeightPx: number;
@@ -195,6 +205,15 @@ interface WorkDetailModalProps {
 	) => Promise<ReadingLogEntry[]>;
 	onDeleteReadingLog?: (work: WorkRecord, rawLine: string) => Promise<ReadingLogEntry[]>;
 	onOpenNote?: (filePath: string) => void;
+	onUploadImage?: (
+		file: Blob & { name?: string },
+		kind: "cover" | "hero",
+		titleHint: string
+	) => Promise<{ vaultPath: string; previewUrl: string }>;
+	onDownloadCoverUrl?: (
+		imageUrl: string,
+		titleHint: string
+	) => Promise<{ vaultPath: string; previewUrl: string } | null>;
 	onFilterBySeries?: (series: string) => void;
 	onFilterByCollection?: (collection: string) => void;
 	onFilterByCreator?: (creator: string) => void;
@@ -203,6 +222,7 @@ interface WorkDetailModalProps {
 export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 	work,
 	isCreateMode = false,
+	settings,
 	defaultAccent,
 	dynamicThemeEnabled,
 	modalHeroHeightPx,
@@ -214,6 +234,8 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 	onAddReadingLog,
 	onDeleteReadingLog,
 	onOpenNote,
+	onUploadImage,
+	onDownloadCoverUrl,
 	onFilterBySeries,
 	onFilterByCollection,
 	onFilterByCreator,
@@ -236,6 +258,20 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 		work ? workRecordToEditable(work) : createEmptyWorkDraft()
 	);
 	const [saving, setSaving] = useState(false);
+	const [uploadingKind, setUploadingKind] = useState<"cover" | "hero" | null>(null);
+	const [uploadedHeroPreview, setUploadedHeroPreview] = useState<string | null>(null);
+	const coverFileInputRef = useRef<HTMLInputElement | null>(null);
+	const heroFileInputRef = useRef<HTMLInputElement | null>(null);
+
+	// Inline API cover/metadata enrichment drawer inside Edit Mode
+	const [showLookup, setShowLookup] = useState(false);
+	const [lookupMode, setLookupMode] = useState<"isbn" | "books" | "manga" | "comics">("books");
+	const [lookupQuery, setLookupQuery] = useState("");
+	const [lookupBusy, setLookupBusy] = useState(false);
+	const [lookupApplyingId, setLookupApplyingId] = useState<string | null>(null);
+	const [lookupError, setLookupError] = useState<string | null>(null);
+	const [lookupResults, setLookupResults] = useState<WorkSearchCandidate[]>([]);
+	const [lookupFeedback, setLookupFeedback] = useState<string | null>(null);
 
 	// Inline Reading Log state
 	const [logEntries, setLogEntries] = useState<ReadingLogEntry[]>([]);
@@ -257,7 +293,144 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 		setConfirmDeleteLine(null);
 		setIsEditing(isCreateMode);
 		setEditTab("general");
+		setUploadedHeroPreview(null);
+		setShowLookup(false);
+		setLookupResults([]);
+		setLookupError(null);
+		setLookupFeedback(null);
 	}, [work?.filePath, isCreateMode]);
+
+	const openLookupDrawer = () => {
+		const nextMode: "isbn" | "books" | "manga" | "comics" = draft.isbn.trim()
+			? "isbn"
+			: draft.tipoObra === "Manga" || draft.tipoObra === "Light Novel"
+				? "manga"
+				: draft.tipoObra === "HQ" || draft.tipoObra === "Graphic Novel"
+					? "comics"
+					: "books";
+		setLookupMode(nextMode);
+		setLookupQuery(draft.isbn.trim() || draft.titulo || work?.titulo || "");
+		setLookupError(null);
+		setLookupFeedback(null);
+		setShowLookup((v) => !v);
+	};
+
+	const runInlineLookup = async () => {
+		const q = lookupQuery.trim();
+		if (!q || !settings) return;
+		setLookupBusy(true);
+		setLookupError(null);
+		setLookupFeedback(null);
+		try {
+			const res =
+				lookupMode === "isbn"
+					? await lookupByIsbn(q, settings)
+					: lookupMode === "books"
+						? await searchBooks(q, settings)
+						: lookupMode === "manga"
+							? await searchManga(q)
+							: await searchComics(q, settings, { source: "comic-vine", resource: "volume" });
+			setLookupResults(res.candidates);
+			if (res.candidates.length === 0) {
+				setLookupError(
+					res.warnings[0] || L("Nenhum resultado encontrado.", "No results found.")
+				);
+			}
+		} catch (err) {
+			setLookupError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setLookupBusy(false);
+		}
+	};
+
+	const applyLookupCandidate = async (
+		candidate: WorkSearchCandidate,
+		modeApply: "cover-only" | "fill-empty"
+	) => {
+		setLookupApplyingId(candidate.id);
+		setLookupError(null);
+		setLookupFeedback(null);
+		try {
+			const finalCand =
+				modeApply === "fill-empty" &&
+				candidate.source === "comic-vine" &&
+				candidate.detailUrl &&
+				settings?.comicVineApiKey
+					? await enrichComicVineCandidate(candidate, settings.comicVineApiKey)
+					: candidate;
+
+			const noteTitleSeed = work?.fileName || draft.titulo || finalCand.titulo;
+			let nextCoverPath = draft.cover;
+			if (finalCand.coverUrl && onDownloadCoverUrl) {
+				const downloaded = await onDownloadCoverUrl(finalCand.coverUrl, noteTitleSeed);
+				nextCoverPath = downloaded ? downloaded.vaultPath : finalCand.coverUrl;
+			} else if (finalCand.coverUrl) {
+				nextCoverPath = finalCand.coverUrl;
+			}
+
+			if (modeApply === "cover-only") {
+				setDraft((prev) => ({ ...prev, cover: nextCoverPath }));
+				setLookupFeedback(
+					L(
+						"Capa baixada com o nome da nota! Clique em Salvar para confirmar.",
+						"Cover downloaded with note name! Click Save to apply."
+					)
+				);
+			} else {
+				setDraft((prev) => ({
+					...prev,
+					cover: nextCoverPath || prev.cover,
+					serie: prev.serie || finalCand.serie,
+					volume: prev.volume || finalCand.volume,
+					totalVolumesSerie: prev.totalVolumesSerie ?? finalCand.totalVolumesSerie,
+					autores: prev.autores.length > 0 ? prev.autores : finalCand.autores,
+					roteiro: prev.roteiro.length > 0 ? prev.roteiro : finalCand.roteiro,
+					arte: prev.arte.length > 0 ? prev.arte : finalCand.arte,
+					cores: prev.cores.length > 0 ? prev.cores : finalCand.cores,
+					editora: prev.editora.length > 0 ? prev.editora : finalCand.editora,
+					seloOriginal:
+						prev.seloOriginal.length > 0 ? prev.seloOriginal : finalCand.seloOriginal,
+					formato: prev.formato || finalCand.formato,
+					paginas: prev.paginas ?? finalCand.paginas,
+					isbn: prev.isbn || finalCand.isbn,
+					dataPublicacao: prev.dataPublicacao || finalCand.dataPublicacao,
+					generos: prev.generos.length > 0 ? prev.generos : finalCand.generos,
+					observacoes: prev.observacoes || finalCand.observacoes,
+				}));
+				setLookupFeedback(
+					L(
+						"Campos vazios preenchidos e capa baixada! Clique em Salvar para confirmar.",
+						"Empty fields filled and cover downloaded! Click Save to apply."
+					)
+				);
+			}
+		} catch (err) {
+			setLookupError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setLookupApplyingId(null);
+		}
+	};
+
+	const handleUploadMediaFile = async (
+		file: Blob & { name?: string },
+		kind: "cover" | "hero"
+	) => {
+		if (!onUploadImage) return;
+		setUploadingKind(kind);
+		try {
+			const noteTitleSeed = work?.fileName || draft.titulo || "obra";
+			const hint = kind === "hero" ? `${noteTitleSeed}-banner` : noteTitleSeed;
+			const { vaultPath, previewUrl } = await onUploadImage(file, kind, hint);
+			if (kind === "cover") {
+				setDraft((prev) => ({ ...prev, cover: vaultPath }));
+			} else {
+				setDraft((prev) => ({ ...prev, hero: vaultPath }));
+				setUploadedHeroPreview(previewUrl);
+			}
+		} finally {
+			setUploadingKind(null);
+		}
+	};
 
 	useEffect(() => {
 		let cancelled = false;
@@ -395,8 +568,8 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 		setConfirmDeleteLine(null);
 	};
 
-	const hasCustomHero = Boolean(work?.heroUrl);
-	const heroImage = work?.heroUrl ?? work?.coverUrl ?? null;
+	const hasCustomHero = Boolean(uploadedHeroPreview || work?.heroUrl);
+	const heroImage = uploadedHeroPreview ?? work?.heroUrl ?? work?.coverUrl ?? null;
 	const activeHeroPosition = isEditing ? draft.heroPosition : work?.heroPosition ?? 50;
 	const activeHeroFit = isEditing ? draft.heroFit : work?.heroFit ?? "cover";
 	const resolvedHeroHeight = isEditing
@@ -1259,7 +1432,126 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 										</button>
 									)
 								)}
+								{settings ? (
+									<button
+										type="button"
+										className={`ivh-btn ivh-btn-subtle ivh-edit-lookup-toggle ${
+											showLookup ? "is-active" : ""
+										}`}
+										onClick={openLookupDrawer}
+									>
+										✨ {L("Buscar capa / metadados", "Fetch cover / metadata")}
+									</button>
+								) : null}
 							</div>
+
+							{showLookup && settings ? (
+								<div className="ivh-edit-section ivh-lookup-drawer">
+									<div className="ivh-add-search-bar">
+										<select
+											className="ivh-select"
+											value={lookupMode}
+											onChange={(e) =>
+												setLookupMode(
+													e.target.value as "isbn" | "books" | "manga" | "comics"
+												)
+											}
+										>
+											<option value="isbn">🏷️ ISBN</option>
+											<option value="books">📖 {L("Livros", "Books")}</option>
+											<option value="manga">🇯🇵 {L("Mangás", "Manga")}</option>
+											<option value="comics">🦸 {L("HQs (Comic Vine)", "Comics")}</option>
+										</select>
+										<input
+											type="text"
+											className="ivh-input ivh-add-search-input"
+											value={lookupQuery}
+											placeholder={L("Título ou ISBN...", "Title or ISBN...")}
+											onChange={(e) => setLookupQuery(e.target.value)}
+											onKeyDown={(e) => {
+												if (e.key === "Enter") {
+													e.preventDefault();
+													void runInlineLookup();
+												}
+											}}
+										/>
+										<button
+											type="button"
+											className="ivh-btn ivh-btn-primary ivh-btn-strong"
+											disabled={lookupBusy || !lookupQuery.trim()}
+											onClick={() => void runInlineLookup()}
+										>
+											{lookupBusy ? t("addWork.searching") : t("addWork.searchBtn")}
+										</button>
+									</div>
+
+									{lookupError ? (
+										<div className="ivh-test-result is-err">
+											<span>✕</span>
+											<span>{lookupError}</span>
+										</div>
+									) : null}
+									{lookupFeedback ? (
+										<div className="ivh-test-result is-ok">
+											<span>✓</span>
+											<span>{lookupFeedback}</span>
+										</div>
+									) : null}
+
+									{lookupResults.length > 0 ? (
+										<div className="ivh-lookup-results">
+											{lookupResults.slice(0, 6).map((item) => (
+												<div key={item.id} className="ivh-lookup-row">
+													{item.coverUrl ? (
+														<img
+															src={item.coverUrl}
+															alt=""
+															className="ivh-lookup-thumb"
+														/>
+													) : null}
+													<div className="ivh-lookup-info">
+														<strong>{item.titulo}</strong>
+														<span className="ivh-sc-muted">
+															{[
+																item.sourceLabel,
+																...item.seloOriginal,
+																...item.editora,
+																item.paginas ? `${item.paginas}p` : "",
+															]
+																.filter(Boolean)
+																.join(" · ")}
+														</span>
+													</div>
+													<div className="ivh-lookup-actions">
+														{item.coverUrl ? (
+															<button
+																type="button"
+																className="ivh-btn ivh-btn-subtle"
+																disabled={lookupApplyingId !== null}
+																onClick={() =>
+																	void applyLookupCandidate(item, "cover-only")
+																}
+															>
+																🖼️ {L("Só capa", "Cover only")}
+															</button>
+														) : null}
+														<button
+															type="button"
+															className="ivh-btn ivh-btn-primary"
+															disabled={lookupApplyingId !== null}
+															onClick={() =>
+																void applyLookupCandidate(item, "fill-empty")
+															}
+														>
+															✨ {L("Preencher + capa", "Fill + cover")}
+														</button>
+													</div>
+												</div>
+											))}
+										</div>
+									) : null}
+								</div>
+							) : null}
 
 							{editTab === "general" ? (
 								<div className="ivh-edit-sections">
@@ -1907,37 +2199,115 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 											{L("CAPA, BANNER HERO & ENQUADRAMENTO", "COVER, HERO BANNER & FRAMING")}
 										</div>
 										<div className="ivh-form-grid">
-									<label className="ivh-form-field ivh-span-2">
+									<input
+										ref={coverFileInputRef}
+										type="file"
+										accept="image/*"
+										style={{ display: "none" }}
+										onChange={(e) => {
+											const f = e.target.files?.[0];
+											if (f) void handleUploadMediaFile(f, "cover");
+											e.target.value = "";
+										}}
+									/>
+									<input
+										ref={heroFileInputRef}
+										type="file"
+										accept="image/*"
+										style={{ display: "none" }}
+										onChange={(e) => {
+											const f = e.target.files?.[0];
+											if (f) void handleUploadMediaFile(f, "hero");
+											e.target.value = "";
+										}}
+									/>
+
+									<div className="ivh-form-field ivh-span-2">
 										<span>
-											{L("Capa (caminho local ou URL)", "Cover path or URL")}
+											{L("Capa / Pôster (arquivo local ou URL)", "Cover / Poster (local file or URL)")}
 										</span>
-										<input
-											type="text"
-											className="ivh-input"
-											value={draft.cover}
-											placeholder="assets/covers/..."
-											onChange={(e) =>
-												setDraft({ ...draft, cover: e.target.value })
-											}
-										/>
-									</label>
-									<label className="ivh-form-field ivh-span-2">
+										<div className="ivh-file-input-row">
+											<input
+												type="text"
+												className="ivh-input"
+												value={draft.cover}
+												placeholder="assets/covers/..."
+												onChange={(e) =>
+													setDraft({ ...draft, cover: e.target.value })
+												}
+											/>
+											{onUploadImage ? (
+												<button
+													type="button"
+													className="ivh-btn ivh-btn-subtle"
+													disabled={uploadingKind !== null}
+													onClick={() => coverFileInputRef.current?.click()}
+												>
+													📁{" "}
+													{uploadingKind === "cover"
+														? L("Salvando...", "Saving...")
+														: L("Escolher...", "Browse...")}
+												</button>
+											) : null}
+											{draft.cover ? (
+												<button
+													type="button"
+													className="ivh-btn ivh-btn-subtle"
+													onClick={() => setDraft({ ...draft, cover: "" })}
+													title={L("Remover capa", "Remove cover")}
+												>
+													✕
+												</button>
+											) : null}
+										</div>
+									</div>
+
+									<div className="ivh-form-field ivh-span-2">
 										<span>
 											{L(
-												"Hero Banner opcional (caminho local ou URL)",
-												"Optional Hero Banner path or URL"
+												"Hero Banner opcional (arquivo local ou URL)",
+												"Optional Hero Banner (local file or URL)"
 											)}
 										</span>
-										<input
-											type="text"
-											className="ivh-input"
-											value={draft.hero}
-											placeholder="assets/heroes/..."
-											onChange={(e) =>
-												setDraft({ ...draft, hero: e.target.value })
-											}
-										/>
-									</label>
+										<div className="ivh-file-input-row">
+											<input
+												type="text"
+												className="ivh-input"
+												value={draft.hero}
+												placeholder="assets/covers/heroes/..."
+												onChange={(e) => {
+													setDraft({ ...draft, hero: e.target.value });
+													setUploadedHeroPreview(null);
+												}}
+											/>
+											{onUploadImage ? (
+												<button
+													type="button"
+													className="ivh-btn ivh-btn-subtle"
+													disabled={uploadingKind !== null}
+													onClick={() => heroFileInputRef.current?.click()}
+												>
+													📁{" "}
+													{uploadingKind === "hero"
+														? L("Salvando...", "Saving...")
+														: L("Escolher...", "Browse...")}
+												</button>
+											) : null}
+											{draft.hero ? (
+												<button
+													type="button"
+													className="ivh-btn ivh-btn-subtle"
+													onClick={() => {
+														setDraft({ ...draft, hero: "" });
+														setUploadedHeroPreview(null);
+													}}
+													title={L("Remover banner", "Remove banner")}
+												>
+													✕
+												</button>
+											) : null}
+										</div>
+									</div>
 
 									<div className="ivh-form-field">
 										<span>

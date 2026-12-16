@@ -44,9 +44,11 @@ import {
 	type WorkEditableFields,
 	type WorkRecord,
 } from "../types/work";
+import { downloadCoverToVault, saveLocalImageFileToVault } from "../data/coverDownloader";
 import { FilterBar } from "./components/FilterBar";
 import { WorkGrid } from "./components/WorkGrid";
 import { WorkDetailModal } from "./components/WorkDetailModal";
+import { AddWorkModal } from "./components/AddWorkModal";
 import { ShowcaseView } from "./components/ShowcaseView";
 import { SeriesView } from "./components/SeriesView";
 import { SeriesBanner } from "./components/SeriesBanner";
@@ -347,13 +349,101 @@ const InkHubInner: React.FC<{
 
 	const handleSaveWork = useCallback(
 		async (fields: WorkEditableFields, existingPath?: string) => {
+			let finalFields = { ...fields };
+			const titleSeed =
+				(existingPath ? existingPath.split("/").pop()?.replace(/\.md$/i, "") : "") ||
+				finalFields.titulo;
+
+			if (/^https?:\/\//i.test(finalFields.cover.trim())) {
+				const downloaded = await downloadCoverToVault(
+					plugin.app,
+					finalFields.cover,
+					titleSeed,
+					plugin.settings.coversFolder
+				);
+				if (downloaded) {
+					finalFields = { ...finalFields, cover: downloaded.vaultPath };
+				}
+			}
+
+			if (/^https?:\/\//i.test(finalFields.hero.trim())) {
+				const heroFolder = `${plugin.settings.coversFolder || "assets/covers"}/heroes`;
+				const downloadedHero = await downloadCoverToVault(
+					plugin.app,
+					finalFields.hero,
+					`${titleSeed}-banner`,
+					heroFolder
+				);
+				if (downloadedHero) {
+					finalFields = { ...finalFields, hero: downloadedHero.vaultPath };
+				}
+			}
+
 			if (existingPath) {
-				await updateWorkFrontmatter(plugin.app, existingPath, fields);
+				await updateWorkFrontmatter(plugin.app, existingPath, finalFields);
 				new Notice(t("modal.saved"));
 			} else {
-				const created = await createWorkNote(plugin.app, fields, plugin.settings);
+				const created = await createWorkNote(plugin.app, finalFields, plugin.settings);
 				new Notice(t("modal.created", { path: created.path }));
 			}
+			setWorks(indexVaultWorks(plugin.app, plugin.settings));
+		},
+		[plugin, t]
+	);
+
+	const handleUploadImage = useCallback(
+		async (
+			file: Blob & { name?: string },
+			kind: "cover" | "hero",
+			titleHint: string
+		): Promise<{ vaultPath: string; previewUrl: string }> => {
+			const folder =
+				kind === "hero"
+					? `${plugin.settings.coversFolder || "assets/covers"}/heroes`
+					: plugin.settings.coversFolder || "assets/covers";
+			return saveLocalImageFileToVault(plugin.app, file, titleHint, folder);
+		},
+		[plugin]
+	);
+
+	const handleDownloadCoverUrl = useCallback(
+		async (
+			imageUrl: string,
+			titleHint: string
+		): Promise<{ vaultPath: string; previewUrl: string } | null> => {
+			return downloadCoverToVault(
+				plugin.app,
+				imageUrl,
+				titleHint,
+				plugin.settings.coversFolder || "assets/covers"
+			);
+		},
+		[plugin]
+	);
+
+	const handleCreateFromAddModal = useCallback(
+		async (fields: WorkEditableFields, options: { downloadCover: boolean }) => {
+			let finalFields = { ...fields, revisado: false };
+			let coverFailed = false;
+			if (options.downloadCover && /^https?:\/\//i.test(finalFields.cover.trim())) {
+				const saved = await downloadCoverToVault(
+					plugin.app,
+					finalFields.cover,
+					finalFields.titulo,
+					plugin.settings.coversFolder
+				);
+				if (saved) {
+					finalFields = { ...finalFields, cover: saved.vaultPath };
+				} else {
+					coverFailed = true;
+				}
+			}
+			const created = await createWorkNote(plugin.app, finalFields, plugin.settings);
+			new Notice(
+				coverFailed
+					? t("addWork.coverDownloadFailed")
+					: t("modal.created", { path: created.path })
+			);
 			setWorks(indexVaultWorks(plugin.app, plugin.settings));
 		},
 		[plugin, t]
@@ -565,23 +655,20 @@ const InkHubInner: React.FC<{
 				</main>
 			</div>
 
-			{modalOpen ? (
+			{selectedWork && !isCreating ? (
 				<WorkDetailModal
-					work={isCreating ? null : selectedWork}
-					isCreateMode={isCreating}
+					work={selectedWork}
+					isCreateMode={false}
+					settings={settings}
 					defaultAccent={settings.accentColor}
 					dynamicThemeEnabled={settings.dynamicPublisherTheme}
 					modalHeroHeightPx={settings.modalHeroHeightPx}
 					onClose={() => {
-						if (isCreating) {
-							setIsCreating(false);
-						} else {
-							navigateTo({
-								tab: currentSnapshotRef.current.tab,
-								filters: currentSnapshotRef.current.filters,
-								selectedWorkPath: null,
-							});
-						}
+						navigateTo({
+							tab: currentSnapshotRef.current.tab,
+							filters: currentSnapshotRef.current.filters,
+							selectedWorkPath: null,
+						});
 					}}
 					onSave={handleSaveWork}
 					onToggleFavorite={handleToggleFavorite}
@@ -590,9 +677,21 @@ const InkHubInner: React.FC<{
 					onAddReadingLog={handleAddReadingLog}
 					onDeleteReadingLog={handleDeleteReadingLog}
 					onOpenNote={handleOpenNote}
+					onUploadImage={handleUploadImage}
+					onDownloadCoverUrl={handleDownloadCoverUrl}
 					onFilterBySeries={handleFilterBySeries}
 					onFilterByCollection={handleFilterByCollection}
 					onFilterByCreator={handleFilterByCreator}
+				/>
+			) : null}
+
+			{isCreating ? (
+				<AddWorkModal
+					settings={settings}
+					onClose={() => setIsCreating(false)}
+					onOpenSettings={() => plugin.openSettings("integrations")}
+					onUploadImage={handleUploadImage}
+					onCreateWork={handleCreateFromAddModal}
 				/>
 			) : null}
 		</div>
