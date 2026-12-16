@@ -2,7 +2,9 @@ import {
 	DEFAULT_SETTINGS,
 	type CardClickAction,
 	type GridSizingMode,
+	type HeroFitMode,
 	type InkVaultSettings,
+	type SeriesBannerConfig,
 	type SubfolderRule,
 } from "../types/work";
 import type { CurrencyPreference, LanguagePreference } from "../i18n/types";
@@ -56,6 +58,22 @@ function cleanBool(raw: unknown, fallback: boolean): boolean {
 	return typeof raw === "boolean" ? raw : fallback;
 }
 
+function cleanSeriesBanners(raw: unknown): Record<string, SeriesBannerConfig> {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+	const out: Record<string, SeriesBannerConfig> = {};
+	for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+		const key = k.trim();
+		if (!key || !v || typeof v !== "object") continue;
+		const rec = v as Record<string, unknown>;
+		const hero = typeof rec.hero === "string" ? rec.hero.trim() : "";
+		if (!hero) continue;
+		const heroPosition = cleanNumber(rec.heroPosition, 50, 0, 100);
+		const heroFit: HeroFitMode = rec.heroFit === "contain" ? "contain" : "cover";
+		out[key] = { hero, heroPosition, heroFit };
+	}
+	return out;
+}
+
 export function normalizeSettings(
 	raw: Partial<InkVaultSettings> | null | undefined
 ): InkVaultSettings {
@@ -76,6 +94,8 @@ export function normalizeSettings(
 		coversFolder: cleanFolder(src.coversFolder, DEFAULT_SETTINGS.coversFolder),
 		galleryFolder: cleanFolder(src.galleryFolder, DEFAULT_SETTINGS.galleryFolder),
 		indexAllTypeObra: cleanBool(src.indexAllTypeObra, DEFAULT_SETTINGS.indexAllTypeObra),
+
+		seriesBanners: cleanSeriesBanners(src.seriesBanners),
 
 		goalPagesMonth: cleanNumber(src.goalPagesMonth, DEFAULT_SETTINGS.goalPagesMonth, 0, 500000),
 		goalTitlesMonth: cleanNumber(src.goalTitlesMonth, DEFAULT_SETTINGS.goalTitlesMonth, 0, 5000),

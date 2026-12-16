@@ -38,6 +38,12 @@ export type WorkPace = "" | "Rápido" | "Médio" | "Denso";
 export type WorkMedia = "Física" | "Digital";
 export type HeroFitMode = "cover" | "contain";
 
+export interface SeriesBannerConfig {
+	hero: string;
+	heroPosition: number;
+	heroFit: HeroFitMode;
+}
+
 export type HubTabId = "showcase" | "library" | "series" | "lists";
 export type ShowcaseLensId =
 	| "overview"
@@ -175,6 +181,8 @@ export interface WorkRecord extends WorkEditableFields {
 	allCreators: string[];
 	coverUrl: string | null;
 	heroUrl: string | null;
+	heroInheritedFromSeries: boolean;
+	galleryUrls: Array<{ path: string; url: string }>;
 }
 
 export interface FilterState {
@@ -241,6 +249,9 @@ export interface InkVaultSettings {
 	galleryFolder: string;
 	indexAllTypeObra: boolean;
 
+	// Shared non-destructive Series Banners (keyed by normalized series name)
+	seriesBanners: Record<string, SeriesBannerConfig>;
+
 	// Reading goals (monthly & yearly)
 	goalPagesMonth: number;
 	goalTitlesMonth: number;
@@ -286,6 +297,8 @@ export const DEFAULT_SETTINGS: InkVaultSettings = {
 	coversFolder: "assets/covers",
 	galleryFolder: "assets/gallery",
 	indexAllTypeObra: true,
+
+	seriesBanners: {},
 
 	goalPagesMonth: 3000,
 	goalTitlesMonth: 20,
