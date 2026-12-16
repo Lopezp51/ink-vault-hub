@@ -31,7 +31,7 @@ const SecretField: React.FC<{
 	placeholder: string;
 	onChange: (value: string) => void;
 }> = ({ label, value, placeholder, onChange }) => {
-	const { t, L } = useI18n();
+	const { t } = useI18n();
 	const [visible, setVisible] = useState(false);
 
 	return (
