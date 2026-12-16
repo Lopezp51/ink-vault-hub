@@ -11,6 +11,15 @@ import {
 	removeReadingLogLine,
 	type ReadingLogEntry,
 } from "./readingLog";
+import {
+	appendQuoteEntry,
+	parseWorkNotebook,
+	removeQuoteLine,
+	upsertReviewSection,
+	type WorkNotebookData,
+} from "./workNotebook";
+import { saveNonDestructiveAssetToVault } from "./coverDownloader";
+import { detectDigitalFormat, stripDigitalWikilink } from "./digitalReader";
 
 function sanitizeFileName(name: string): string {
 	return name
@@ -316,4 +325,185 @@ export async function adjustSubscriptionReceived(
 		}
 	});
 	return nextReceived;
+}
+
+export async function readWorkNotebook(app: App, filePath: string): Promise<WorkNotebookData> {
+	const file = app.vault.getAbstractFileByPath(filePath);
+	if (!(file instanceof TFile)) {
+		return { quotes: [], review: "" };
+	}
+	const content = await app.vault.read(file);
+	return parseWorkNotebook(content);
+}
+
+async function markWorkCadernoFlag(app: App, file: TFile): Promise<void> {
+	await app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+		fm.caderno = true;
+	});
+}
+
+export async function addWorkQuote(
+	app: App,
+	work: WorkRecord,
+	entry: { text: string; page: number | null; speaker: string },
+	locale: ResolvedLocale = "pt-BR"
+): Promise<WorkNotebookData> {
+	const file = app.vault.getAbstractFileByPath(work.filePath);
+	if (!(file instanceof TFile)) {
+		throw new Error(`Note not found: ${work.filePath}`);
+	}
+	await app.vault.process(file, (content) => appendQuoteEntry(content, entry, locale));
+	if (!work.caderno) {
+		await markWorkCadernoFlag(app, file);
+	}
+	return readWorkNotebook(app, work.filePath);
+}
+
+export async function deleteWorkQuote(
+	app: App,
+	work: WorkRecord,
+	rawLine: string
+): Promise<WorkNotebookData> {
+	const file = app.vault.getAbstractFileByPath(work.filePath);
+	if (!(file instanceof TFile)) {
+		return { quotes: [], review: "" };
+	}
+	await app.vault.process(file, (content) => removeQuoteLine(content, rawLine));
+	return readWorkNotebook(app, work.filePath);
+}
+
+export async function saveWorkReview(
+	app: App,
+	work: WorkRecord,
+	reviewText: string,
+	locale: ResolvedLocale = "pt-BR"
+): Promise<WorkNotebookData> {
+	const file = app.vault.getAbstractFileByPath(work.filePath);
+	if (!(file instanceof TFile)) {
+		throw new Error(`Note not found: ${work.filePath}`);
+	}
+	await app.vault.process(file, (content) => upsertReviewSection(content, reviewText, locale));
+	if (reviewText.trim() && !work.caderno) {
+		await markWorkCadernoFlag(app, file);
+	}
+	return readWorkNotebook(app, work.filePath);
+}
+
+export async function addGalleryImageToWork(
+	app: App,
+	work: WorkRecord,
+	fileBlob: Blob & { name?: string },
+	settings: InkVaultSettings
+): Promise<string> {
+	const slug = sanitizeFileName(work.fileName || work.titulo || "obra")
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.replace(/[^a-zA-Z0-9._-]+/g, "-")
+		.toLowerCase();
+	const targetFolder = normalizePath(`${settings.galleryFolder || "assets/gallery"}/${slug}`);
+	const { vaultPath } = await saveNonDestructiveAssetToVault(
+		app,
+		fileBlob,
+		slug,
+		targetFolder
+	);
+
+	const next = workRecordToEditable(work);
+	if (!next.galeria.includes(vaultPath)) {
+		next.galeria = [...next.galeria, vaultPath];
+	}
+	await updateWorkFrontmatter(app, work.filePath, next);
+	return vaultPath;
+}
+
+export async function removeGalleryImageFromWork(
+	app: App,
+	work: WorkRecord,
+	vaultPathToRemove: string
+): Promise<void> {
+	const next = workRecordToEditable(work);
+	next.galeria = next.galeria.filter((p) => p !== vaultPathToRemove);
+	await updateWorkFrontmatter(app, work.filePath, next);
+}
+
+interface ElectronShellLike {
+	openPath?: (fullPath: string) => Promise<string>;
+}
+
+interface ElectronModuleLike {
+	shell?: ElectronShellLike;
+}
+
+interface NodeRequireWindow {
+	require?: (id: string) => unknown;
+}
+
+function tryOpenExternalOsPath(targetPath: string): Promise<string> | null {
+	try {
+		const req = (window as unknown as NodeRequireWindow).require;
+		if (typeof req !== "function") return null;
+		const electron = req("electron") as ElectronModuleLike | undefined;
+		if (electron?.shell?.openPath) {
+			return electron.shell.openPath(targetPath);
+		}
+		return null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Hybrid digital reader opener:
+ * - Vault-internal PDF -> opens inside an Obsidian tab
+ * - Vault-internal CBZ/CBR/EPUB/etc. -> opens via OS default app
+ * - External OS file path (e.g. D:\Quadrinhos\Batman.cbz) -> opens via Electron shell.openPath
+ */
+export async function openDigitalWorkFile(
+	app: App,
+	rawPath: string,
+	sourceNotePath: string
+): Promise<{ ok: boolean; error?: string }> {
+	const cleaned = stripDigitalWikilink(rawPath);
+	if (!cleaned) {
+		return { ok: false, error: "Empty file path" };
+	}
+
+	if (/^https?:\/\//i.test(cleaned)) {
+		window.open(cleaned, "_blank", "noopener,noreferrer");
+		return { ok: true };
+	}
+
+	const normalized = normalizePath(cleaned);
+	const direct = app.vault.getAbstractFileByPath(normalized);
+	const resolved =
+		direct instanceof TFile
+			? direct
+			: app.metadataCache.getFirstLinkpathDest(cleaned, sourceNotePath);
+
+	if (resolved instanceof TFile) {
+		const fmt = detectDigitalFormat(resolved.path);
+		if (fmt === "PDF") {
+			await app.workspace.getLeaf("tab").openFile(resolved);
+			return { ok: true };
+		}
+		const appWithOpen = app as App & { openWithDefaultApp?: (path: string) => void };
+		if (typeof appWithOpen.openWithDefaultApp === "function") {
+			appWithOpen.openWithDefaultApp(resolved.path);
+			return { ok: true };
+		}
+		await app.workspace.getLeaf("tab").openFile(resolved);
+		return { ok: true };
+	}
+
+	const osPath = cleaned.replace(/^file:\/\/\//i, "").replace(/^file:\/\//i, "");
+	const openPromise = tryOpenExternalOsPath(osPath);
+	if (openPromise) {
+		const errText = await openPromise;
+		if (errText) {
+			return { ok: false, error: errText };
+		}
+		return { ok: true };
+	}
+
+	return { ok: false, error: `File not found in vault: ${cleaned}` };
 }

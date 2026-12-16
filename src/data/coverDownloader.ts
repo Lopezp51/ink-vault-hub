@@ -143,3 +143,92 @@ export async function saveLocalImageFileToVault(
 	const previewUrl = withCacheBust(app.vault.adapter.getResourcePath(targetPath));
 	return { vaultPath: targetPath, previewUrl };
 }
+
+export interface SavedBannerItem {
+	vaultPath: string;
+	previewUrl: string;
+	fileName: string;
+}
+
+function buildTimestampStamp(now: Date = new Date()): string {
+	const y = now.getFullYear();
+	const m = String(now.getMonth() + 1).padStart(2, "0");
+	const d = String(now.getDate()).padStart(2, "0");
+	const hh = String(now.getHours()).padStart(2, "0");
+	const mm = String(now.getMinutes()).padStart(2, "0");
+	const ss = String(now.getSeconds()).padStart(2, "0");
+	return `${y}${m}${d}-${hh}${mm}${ss}`;
+}
+
+/**
+ * Non-destructive asset saver for Series Banners and Gallery images.
+ * NEVER overwrites or deletes existing files — appends a timestamp/counter so all past banners stay preserved.
+ */
+export async function saveNonDestructiveAssetToVault(
+	app: App,
+	file: Blob & { name?: string },
+	slugHint: string,
+	targetFolder: string
+): Promise<{ vaultPath: string; previewUrl: string }> {
+	const buf = await file.arrayBuffer();
+	if (!buf || buf.byteLength === 0) {
+		throw new Error("Empty image file");
+	}
+
+	const ext = detectImageExt(file.type, file.name ?? "");
+	const folder = normalizePath(targetFolder || "assets/covers/heroes");
+	await ensureFolder(app, folder);
+
+	const nameSeed =
+		slugHint.trim() || (file.name ? file.name.replace(/\.[^.]+$/, "") : "asset");
+	const base = `${slugifyCoverName(nameSeed)}-${buildTimestampStamp()}`;
+	let targetPath = normalizePath(`${folder}/${base}.${ext}`);
+	let suffix = 2;
+	while (await app.vault.adapter.exists(targetPath)) {
+		targetPath = normalizePath(`${folder}/${base}-${suffix}.${ext}`);
+		suffix++;
+	}
+
+	await app.vault.adapter.writeBinary(targetPath, buf);
+	const previewUrl = withCacheBust(app.vault.adapter.getResourcePath(targetPath));
+	return { vaultPath: targetPath, previewUrl };
+}
+
+/**
+ * Lists all saved hero banners inside `${coversFolder}/heroes` (newest first by filename/mtime)
+ * so the user can switch back to or reuse any previously uploaded banner.
+ */
+export async function listSavedBannersInVault(
+	app: App,
+	coversFolder: string
+): Promise<SavedBannerItem[]> {
+	const heroFolder = normalizePath(`${coversFolder || "assets/covers"}/heroes`);
+	try {
+		const exists = await app.vault.adapter.exists(heroFolder);
+		if (!exists) return [];
+		const listing = await app.vault.adapter.list(heroFolder);
+		const items: Array<SavedBannerItem & { mtime: number }> = [];
+
+		for (const filePath of listing.files) {
+			const lower = filePath.toLowerCase();
+			if (!IMAGE_EXTENSIONS.some((ext) => lower.endsWith(`.${ext}`))) continue;
+			const stat = await app.vault.adapter.stat(filePath);
+			const fileName = filePath.split("/").pop() ?? filePath;
+			items.push({
+				vaultPath: normalizePath(filePath),
+				previewUrl: app.vault.adapter.getResourcePath(normalizePath(filePath)),
+				fileName,
+				mtime: stat?.mtime ?? 0,
+			});
+		}
+
+		items.sort((a, b) => b.mtime - a.mtime || b.fileName.localeCompare(a.fileName));
+		return items.map(({ vaultPath, previewUrl, fileName }) => ({
+			vaultPath,
+			previewUrl,
+			fileName,
+		}));
+	} catch {
+		return [];
+	}
+}

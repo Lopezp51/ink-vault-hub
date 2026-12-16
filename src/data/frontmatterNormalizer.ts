@@ -315,6 +315,13 @@ export function normalizeWorkFromFrontmatter(
 
 	const coverUrl = cover && resolveAsset ? resolveAsset(cover, fileMeta.path) : null;
 	const heroUrl = hero && resolveAsset ? resolveAsset(hero, fileMeta.path) : null;
+	const galleryUrls: Array<{ path: string; url: string }> = [];
+	if (resolveAsset && galeria.length > 0) {
+		for (const item of galeria) {
+			const url = resolveAsset(item, fileMeta.path);
+			if (url) galleryUrls.push({ path: item, url });
+		}
+	}
 
 	return {
 		filePath: fileMeta.path,
@@ -330,6 +337,8 @@ export function normalizeWorkFromFrontmatter(
 		allCreators,
 		coverUrl,
 		heroUrl,
+		heroInheritedFromSeries: false,
+		galleryUrls,
 
 		titulo,
 		tipoObra,

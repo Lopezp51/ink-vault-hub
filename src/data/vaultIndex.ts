@@ -3,6 +3,7 @@ import type { InkVaultSettings, SubscriptionRecord, WorkRecord } from "../types/
 import { normalizeWorkFromFrontmatter } from "./frontmatterNormalizer";
 import { normalizeSubscriptionFromFrontmatter } from "./subscriptions";
 import { parseReadingLog } from "./readingLog";
+import { resolveWorkBanner } from "./seriesBanners";
 import type { ReadingSessionInput } from "./showcase";
 
 function stripWikilink(raw: string): string {
@@ -86,18 +87,32 @@ export function indexVaultWorks(app: App, settings: InkVaultSettings): WorkRecor
 
 		if (!fm) continue;
 
-		records.push(
-			normalizeWorkFromFrontmatter(
-				fm,
-				{
-					path: file.path,
-					basename: file.basename,
-					mtime: file.stat.mtime,
-					ctime: file.stat.ctime,
-				},
-				resolveAsset
-			)
+		const rec = normalizeWorkFromFrontmatter(
+			fm,
+			{
+				path: file.path,
+				basename: file.basename,
+				mtime: file.stat.mtime,
+				ctime: file.stat.ctime,
+			},
+			resolveAsset
 		);
+
+		const resolvedBanner = resolveWorkBanner(
+			rec.hero,
+			rec.heroPosition,
+			rec.heroFit,
+			rec.serie,
+			settings.seriesBanners
+		);
+		if (resolvedBanner.isInheritedFromSeries && resolvedBanner.heroPath) {
+			rec.heroUrl = resolveAsset(resolvedBanner.heroPath, file.path);
+			rec.heroPosition = resolvedBanner.heroPosition;
+			rec.heroFit = resolvedBanner.heroFit;
+			rec.heroInheritedFromSeries = true;
+		}
+
+		records.push(rec);
 	}
 
 	return records;
