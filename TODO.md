@@ -23,8 +23,9 @@
     - **Painel de Assinaturas (`Painel de Assinaturas.md`):** leitura de `Assinaturas/*.md` com gasto mensal ativo, parcelas (`X/Yx` / *Quitado*) e progresso de volumes recebidos (`atual/total`)
     - **Pódio Top 5 + Hall da Fama `4×3`**
   - `SeriesView.tsx` (`[Séries | Sagas & Universos]`, grade `1..N` destacando buracos faltantes, suporte a Omnibus `1-3`, barra dupla Posse + Leitura)
-- [ ] **Fase 3 — Cadastro & Busca Inteligente nas 5 APIs Opcionais + ISBN:**
-  - `AddWorkModal.tsx` (ISBN BrasilAPI→Google Books→Open Library, Livros, Mangás AniList/Jikan, HQs Comic Vine/Metron, Manual + download automático de capa)
+- [x] **Fase 3 — Cadastro & Busca Inteligente nas 5 APIs Opcionais + ISBN:**
+  - `AddWorkModal.tsx` (ISBN BrasilAPI→Google Books→Open Library, Livros, Mangás AniList/Jikan, HQs Comic Vine/Metron, Manual + download automático de capa em `assets/covers/<nome-da-nota>` sobrescrevendo existente + seletor de arquivo/arrastar/`Ctrl+V` + `revisado: false`)
+  - Busca inline **"✨ Buscar capa / metadados"** também no Modo Edição do `WorkDetailModal.tsx` (*Só capa* ou *Preencher vazios + capa*)
 - [ ] **Fase 4 — Caderno Vivo Editorial (Diário, Citações & Canvas) & Galeria / Leitor:**
   - `WorkNotebookPanel.tsx` (`📖 Sessão pág. X`, `💬 Citação pág. X`, `📝 Resenha`, `.canvas` linkado)
   - `GalleryLightbox.tsx` + upload/`Ctrl+V` + abertura nativa de PDF/CBZ/EPUB
@@ -42,3 +43,7 @@
 - [ ] **Fase 7 — Configurações 6 Abas (Preview ao Vivo + Backup), Migração Completa (833 obras) & Release `1.0.0` (BRAT):**
   - Configurações completas (`Geral`, `Cards & Grid`, `Biblioteca`, `Integrações`, `Dados & Backup`, `Sobre`)
   - Migração completa (`--all`) + README bilíngue (`README.md` / `README.pt-BR.md`) + Release `1.0.0`
+- [ ] **Entrega Final — Skill Antigravity `ink-vault-curator` (Enriquecimento Inteligente via `revisado: false`):**
+  - Skill dedicada criada após todo o schema final (Obras, Personagens/Variantes, Sagas e Graph View) estar 100% fechado
+  - Varre `Acervo/**/*.md` com `revisado: false`, pesquisa edições brasileiras exatas (Panini, JBC, Pipoca & Nanquim, Guia dos Quadrinhos, Amazon BR, Comic Vine), preenche equipe criativa/páginas/datas/sinopse, baixa capa oficial em `assets/covers/<nome-da-nota>`, vincula Personagens/Variantes e marca `revisado: true`
+  - Funciona sob demanda no chat e pronta para agendamento opcional (`/schedule` / `/automation`)
