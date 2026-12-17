@@ -18,6 +18,7 @@ import {
 import type { SearchModeId, WorkSearchCandidate } from "../../providers/types";
 import type {
 	CanonicalWorkType,
+	CharacterRecord,
 	InkVaultSettings,
 	OwnershipStatus,
 	ReadingStatus,
@@ -25,9 +26,11 @@ import type {
 	WorkMedia,
 } from "../../types/work";
 import { createEmptyWorkDraft } from "./WorkDetailModal";
+import { CharacterChipsInput } from "./CharacterChipsInput";
 
 interface AddWorkModalProps {
 	settings: InkVaultSettings;
+	knownCharacters?: CharacterRecord[];
 	onClose: () => void;
 	onOpenSettings: () => void;
 	onUploadImage: (
@@ -50,6 +53,7 @@ function parseCsv(val: string): string[] {
 
 export const AddWorkModal: React.FC<AddWorkModalProps> = ({
 	settings,
+	knownCharacters = [],
 	onClose,
 	onOpenSettings,
 	onUploadImage,
@@ -740,6 +744,17 @@ export const AddWorkModal: React.FC<AddWorkModalProps> = ({
 												}
 											/>
 										</label>
+
+										<div className="ivh-form-field ivh-span-2">
+											<span>👤 {t("characters.field.workCharacters")}</span>
+											<CharacterChipsInput
+												value={draft.personagens}
+												knownCharacters={knownCharacters}
+												onChange={(personagens) =>
+													setDraft({ ...draft, personagens })
+												}
+											/>
+										</div>
 									</div>
 								</div>
 

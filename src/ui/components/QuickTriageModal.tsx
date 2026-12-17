@@ -917,6 +917,22 @@ export const QuickTriageModal: React.FC<QuickTriageModalProps> = ({
 									/>
 								</label>
 
+								<label className="ivh-field">
+									<span>+ 👤 {t("characters.bulkAddLabel")}</span>
+									<input
+										type="text"
+										className="ivh-input"
+										placeholder={L(
+											"Ex.: Mulher-Maravilha (Absolute)",
+											"e.g., Wonder Woman (Absolute)"
+										)}
+										value={bulkDraft.personagemAdd}
+										onChange={(e) =>
+											setBulkDraft((d) => ({ ...d, personagemAdd: e.target.value }))
+										}
+									/>
+								</label>
+
 								<div className="ivh-triage-bulk-two-col">
 									<label className="ivh-field">
 										<span>+ {L("Selo", "Imprint")}</span>

@@ -2,12 +2,22 @@ import React, { useMemo } from "react";
 import { useI18n } from "../../i18n/react";
 import { buildSagaGroups, buildSeriesGroups } from "../../data/seriesTracker";
 import { getSeriesBannerForName } from "../../data/seriesBanners";
-import type { SeriesBannerConfig, SortOption, WorkRecord } from "../../types/work";
+import { parseCharacterVariantSyntax, workMatchesCharacterFilter } from "../../data/characters";
+import type {
+	CharacterRecord,
+	SeriesBannerConfig,
+	SortOption,
+	WorkRecord,
+} from "../../types/work";
 
 interface SeriesBannerProps {
 	allWorks: WorkRecord[];
+	characters?: CharacterRecord[];
 	seriesName: string | null;
 	collectionName: string | null;
+	characterName?: string | null;
+	includeCharacterVariants?: boolean;
+	onToggleIncludeVariants?: (next: boolean) => void;
 	seriesBanners?: Record<string, SeriesBannerConfig>;
 	resolveBannerUrl?: (path: string) => string | null;
 	currentSort: SortOption;
@@ -18,8 +28,12 @@ interface SeriesBannerProps {
 
 export const SeriesBanner: React.FC<SeriesBannerProps> = ({
 	allWorks,
+	characters = [],
 	seriesName,
 	collectionName,
+	characterName = null,
+	includeCharacterVariants = true,
+	onToggleIncludeVariants,
 	seriesBanners,
 	resolveBannerUrl,
 	currentSort,
@@ -27,7 +41,7 @@ export const SeriesBanner: React.FC<SeriesBannerProps> = ({
 	onEditSeriesBanner,
 	onClear,
 }) => {
-	const { L } = useI18n();
+	const { t, L } = useI18n();
 
 	const seriesInfo = useMemo(() => {
 		if (!seriesName) return null;
@@ -49,15 +63,76 @@ export const SeriesBanner: React.FC<SeriesBannerProps> = ({
 		);
 	}, [allWorks, seriesName, collectionName]);
 
-	if (!seriesInfo && !sagaInfo) return null;
+	const characterInfo = useMemo(() => {
+		if (seriesName || collectionName || !characterName) return null;
+		const matched = allWorks.filter((w) =>
+			workMatchesCharacterFilter(w, characterName, includeCharacterVariants, characters)
+		);
+		const ownedCount = matched.filter(
+			(w) =>
+				w.posse === "Na Estante" ||
+				w.posse === "Emprestado (Peguei)" ||
+				w.posse === "Emprestado (Emprestei)"
+		).length;
+		const readCount = matched.filter((w) => w.statusLeitura === "Lido").length;
+		const total = matched.length;
+		const rated = matched.filter((w) => w.nota !== null);
+		const avgRating =
+			rated.length > 0
+				? Math.round(
+						(rated.reduce((s, w) => s + (w.nota ?? 0), 0) / rated.length) * 10
+					) / 10
+				: null;
+		const parsed = parseCharacterVariantSyntax(characterName);
+		return {
+			name: characterName,
+			isVariant: parsed.isVariant,
+			ownedCount,
+			readCount,
+			total,
+			ownedPct: total > 0 ? Math.round((ownedCount / total) * 100) : 0,
+			readPct: total > 0 ? Math.round((readCount / total) * 100) : 0,
+			avgRating,
+		};
+	}, [allWorks, characters, seriesName, collectionName, characterName, includeCharacterVariants]);
 
-	const title = seriesInfo ? seriesInfo.name : `#${sagaInfo!.name}`;
-	const ownedCount = seriesInfo ? seriesInfo.ownedCount : sagaInfo!.ownedCount;
-	const readCount = seriesInfo ? seriesInfo.readCount : sagaInfo!.readCount;
-	const total = seriesInfo ? seriesInfo.totalKnownVolumes : sagaInfo!.totalCount;
-	const ownedPct = seriesInfo ? seriesInfo.ownedPct : sagaInfo!.ownedPct;
-	const readPct = seriesInfo ? seriesInfo.readPct : sagaInfo!.readPct;
-	const avgRating = seriesInfo ? seriesInfo.avgRating : sagaInfo!.avgRating;
+	if (!seriesInfo && !sagaInfo && !characterInfo) return null;
+
+	const title = seriesInfo
+		? seriesInfo.name
+		: sagaInfo
+			? `#${sagaInfo.name}`
+			: characterInfo!.name;
+	const ownedCount = seriesInfo
+		? seriesInfo.ownedCount
+		: sagaInfo
+			? sagaInfo.ownedCount
+			: characterInfo!.ownedCount;
+	const readCount = seriesInfo
+		? seriesInfo.readCount
+		: sagaInfo
+			? sagaInfo.readCount
+			: characterInfo!.readCount;
+	const total = seriesInfo
+		? seriesInfo.totalKnownVolumes
+		: sagaInfo
+			? sagaInfo.totalCount
+			: characterInfo!.total;
+	const ownedPct = seriesInfo
+		? seriesInfo.ownedPct
+		: sagaInfo
+			? sagaInfo.ownedPct
+			: characterInfo!.ownedPct;
+	const readPct = seriesInfo
+		? seriesInfo.readPct
+		: sagaInfo
+			? sagaInfo.readPct
+			: characterInfo!.readPct;
+	const avgRating = seriesInfo
+		? seriesInfo.avgRating
+		: sagaInfo
+			? sagaInfo.avgRating
+			: characterInfo!.avgRating;
 
 	const bannerCfg = seriesInfo ? getSeriesBannerForName(seriesInfo.name, seriesBanners) : null;
 	const bannerImgUrl =
@@ -78,7 +153,13 @@ export const SeriesBanner: React.FC<SeriesBannerProps> = ({
 			) : null}
 			<div className="ivh-sb-left">
 				<span className="ivh-panel-kicker">
-					{seriesInfo ? `📚 ${L("SÉRIE", "SERIES")}` : `🌌 ${L("SAGA / COLEÇÃO", "SAGA / COLLECTION")}`}
+					{seriesInfo
+						? `📚 ${L("SÉRIE", "SERIES")}`
+						: sagaInfo
+							? `🌌 ${L("SAGA / COLEÇÃO", "SAGA / COLLECTION")}`
+							: characterInfo?.isVariant
+								? `💠 ${t("characters.variantBadge")}`
+								: `🌟 ${t("characters.baseBadge")}`}
 				</span>
 				<h2 className="ivh-sb-title">{title}</h2>
 				<div className="ivh-sb-metrics">
@@ -105,6 +186,16 @@ export const SeriesBanner: React.FC<SeriesBannerProps> = ({
 			</div>
 
 			<div className="ivh-sb-actions">
+				{characterInfo && !characterInfo.isVariant && onToggleIncludeVariants ? (
+					<label className="ivh-check-inline">
+						<input
+							type="checkbox"
+							checked={includeCharacterVariants}
+							onChange={(e) => onToggleIncludeVariants(e.target.checked)}
+						/>
+						<span>{t("characters.includeVariantsToggle")}</span>
+					</label>
+				) : null}
 				{seriesInfo && onEditSeriesBanner ? (
 					<button
 						type="button"

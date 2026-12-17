@@ -1,6 +1,7 @@
-import { Plugin, WorkspaceLeaf, getLanguage } from "obsidian";
+import { Notice, Plugin, WorkspaceLeaf, getLanguage } from "obsidian";
 import { configureI18n, t } from "./i18n";
 import { normalizeSettings } from "./data/settingsHelpers";
+import { applyGraphViewPreset } from "./data/workWriter";
 import { InkVaultSettingTab } from "./settings/SettingsTab";
 import { InkHubView, VIEW_TYPE_INK_VAULT_HUB } from "./ui/InkHubView";
 import { DEFAULT_SETTINGS, type InkVaultSettings, type SettingsTabId } from "./types/work";
@@ -38,6 +39,30 @@ export default class InkVaultHubPlugin extends Plugin {
 			name: t("plugin.openTriageCommand"),
 			callback: () => {
 				void this.openQuickTriage();
+			},
+		});
+
+		this.addCommand({
+			id: "apply-graph-preset-publisher",
+			name: t("plugin.graphPresetPublisherCommand"),
+			callback: () => {
+				void applyGraphViewPreset(this.app, "by-publisher", this.settings).then(() => {
+					new Notice(
+						t("graph.appliedNotice", { preset: t("graph.preset.byPublisher") })
+					);
+				});
+			},
+		});
+
+		this.addCommand({
+			id: "apply-graph-preset-worktype",
+			name: t("plugin.graphPresetWorkTypeCommand"),
+			callback: () => {
+				void applyGraphViewPreset(this.app, "by-work-type", this.settings).then(() => {
+					new Notice(
+						t("graph.appliedNotice", { preset: t("graph.preset.byWorkType") })
+					);
+				});
 			},
 		});
 
