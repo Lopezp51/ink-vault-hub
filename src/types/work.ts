@@ -44,6 +44,40 @@ export interface SeriesBannerConfig {
 	heroFit: HeroFitMode;
 }
 
+export type CuratedListMode = "ranking" | "shelf" | "reading-order";
+
+export interface CuratedListWorkEntry {
+	id: string;
+	kind: "work";
+	linkTarget: string;
+	note: string;
+}
+
+export interface CuratedListDividerEntry {
+	id: string;
+	kind: "divider";
+	label: string;
+}
+
+export type CuratedListEntry = CuratedListWorkEntry | CuratedListDividerEntry;
+
+export interface CuratedListDraft {
+	titulo: string;
+	descricao: string;
+	icone: string;
+	modo: CuratedListMode;
+	destaque: boolean;
+	entries: CuratedListEntry[];
+}
+
+export interface CuratedListRecord extends CuratedListDraft {
+	filePath: string;
+	fileName: string;
+	mtime: number;
+	criadoEm: string;
+	atualizadoEm: string;
+}
+
 export type HubTabId = "showcase" | "library" | "series" | "lists";
 export type ShowcaseLensId =
 	| "overview"

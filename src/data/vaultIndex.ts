@@ -1,9 +1,15 @@
 import { App, TFile, normalizePath } from "obsidian";
-import type { InkVaultSettings, SubscriptionRecord, WorkRecord } from "../types/work";
+import type {
+	CuratedListRecord,
+	InkVaultSettings,
+	SubscriptionRecord,
+	WorkRecord,
+} from "../types/work";
 import { normalizeWorkFromFrontmatter } from "./frontmatterNormalizer";
 import { normalizeSubscriptionFromFrontmatter } from "./subscriptions";
 import { parseReadingLog } from "./readingLog";
 import { resolveWorkBanner } from "./seriesBanners";
+import { parseCuratedListMarkdown } from "./curatedLists";
 import type { ReadingSessionInput } from "./showcase";
 
 function stripWikilink(raw: string): string {
@@ -185,4 +191,53 @@ export async function loadVaultReadingSessions(
 	);
 
 	return result;
+}
+
+export async function indexVaultCuratedLists(
+	app: App,
+	settings: InkVaultSettings
+): Promise<CuratedListRecord[]> {
+	const listsFolder = normalizePath(settings.listsFolder || "Listas");
+	const files = app.vault.getMarkdownFiles();
+	const candidates: TFile[] = [];
+
+	for (const file of files) {
+		const cache = app.metadataCache.getFileCache(file);
+		const fm = cache?.frontmatter as Record<string, unknown> | undefined;
+		const typeStr = typeof fm?.type === "string" ? fm.type.trim().toLowerCase() : "";
+		const inListsFolder = listsFolder ? isInsideFolder(file.path, listsFolder) : false;
+
+		if (typeStr === "lista" || typeStr === "list") {
+			candidates.push(file);
+		} else if (inListsFolder && (!typeStr || typeStr === "curated-list")) {
+			candidates.push(file);
+		}
+	}
+
+	const records: CuratedListRecord[] = [];
+	await Promise.all(
+		candidates.map(async (file) => {
+			try {
+				const raw = await app.vault.cachedRead(file);
+				records.push(
+					parseCuratedListMarkdown(raw, {
+						filePath: file.path,
+						fileName: file.name,
+						mtime: file.stat.mtime,
+					})
+				);
+			} catch {
+				// Ignore unreadable list files safely
+			}
+		})
+	);
+
+	records.sort((a, b) => {
+		if (a.destaque !== b.destaque) return a.destaque ? -1 : 1;
+		const upd = (b.atualizadoEm || "").localeCompare(a.atualizadoEm || "");
+		if (upd !== 0) return upd;
+		return a.titulo.localeCompare(b.titulo, "pt-BR");
+	});
+
+	return records;
 }
