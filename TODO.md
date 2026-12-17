@@ -30,9 +30,9 @@
   - `WorkNotebookPanel.tsx` (`📖 Sessão pág. X`, `💬 Citação pág. X`, `📝 Resenha` em Markdown)
   - **Banners Compartilhados por Série (HQs, Mangás e Livros):** definir um banner padrão por série que se aplica automaticamente a todos os volumes/edições dela (com override opcional por volume); ao trocar o banner da série, todas as obras atualizam automaticamente **sem apagar/sobrescrever arquivos de banner antigos** (preservando o histórico local em `assets/` fora do Git para reaproveitar ou alternar)
   - `GalleryLightbox.tsx` + upload/`Ctrl+V` + abertura nativa de PDF/CBZ/EPUB
-- [ ] **Fase 5 — Listas Curadas, Ordens de Leitura & Triagem Rápida:**
-  - `CuratedListsView.tsx` (*Ranking*, *Prateleira Livre* e *Ordem de Leitura / Cronologia* com Drag & Drop)
-  - `QuickTriageModal.tsx` (Flashcard `1–9` + Tabela em lote + `Ctrl+Z`)
+- [x] **Fase 5 — Listas Curadas, Ordens de Leitura & Triagem Rápida:**
+  - `CuratedListsView.tsx` (*Ranking*, *Prateleira Livre* e *Ordem de Leitura / Cronologia* com divisores de arco `###`, Drag & Drop, progresso `X/Y lidos`, destaque *Próxima da ordem* e popover rápido `📚 Listas` no Modal Studio)
+  - `QuickTriageModal.tsx` (Flashcard com alternador `Status 1–6` / `Nota 1–5` / `Posse 1–5` + Tabela em lote com `Shift+Clique` + pilha de Desfazer `Ctrl+Z` + comando `Ctrl+P`)
 - [ ] **Fase 5B — Personagens, Variantes & Motor de Conexões/Cores do Graph View:**
   - Notas de `Personagens/*.md` (`type: personagem`) com hierarquia **Personagem Base ↔ Variantes** (ex.: `Batman` ← `Batman (Absolute)`, `Mulher-Maravilha` ← `Mulher-Maravilha (Absolute)`), campo `personagens` nas obras (aceitando `[[wikilinks]]`) e filtro clicável no Modal Studio
   - Conexões reais no Graph View (`Obras ↔ Personagens/Variantes ↔ Universos/Sagas ↔ Séries ↔ Assinaturas`)
