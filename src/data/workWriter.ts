@@ -1,8 +1,10 @@
 import { App, TFile, normalizePath } from "obsidian";
 import type { ResolvedLocale } from "../i18n/types";
 import type {
+	CharacterEditableFields,
 	CuratedListDraft,
 	CuratedListRecord,
+	GraphPresetId,
 	InkVaultSettings,
 	WorkEditableFields,
 	WorkRecord,
@@ -27,6 +29,13 @@ import {
 import { saveNonDestructiveAssetToVault } from "./coverDownloader";
 import { detectDigitalFormat, stripDigitalWikilink } from "./digitalReader";
 import { serializeCuratedListMarkdown, toggleWorkInListEntries } from "./curatedLists";
+import {
+	buildCharacterFrontmatter,
+	normalizeCharacterKey,
+	parseCharacterVariantSyntax,
+	stripCharacterLink,
+} from "./characters";
+import { mergeGraphConfigWithPreset } from "./graphPresets";
 import type { PlannedWorkPatch } from "./quickTriage";
 
 function sanitizeFileName(name: string): string {
@@ -72,6 +81,7 @@ export function workRecordToEditable(w: WorkRecord): WorkEditableFields {
 		totalVolumesSerie: w.totalVolumesSerie,
 		colecoes: [...w.colecoes],
 		universo: w.universo,
+		personagens: [...w.personagens],
 		autores: [...w.autores],
 		roteiro: [...w.roteiro],
 		arte: [...w.arte],
@@ -133,6 +143,7 @@ const CANONICAL_KEYS_TO_SYNC = [
 	"total_volumes_serie",
 	"colecoes",
 	"universo",
+	"personagens",
 	"autores",
 	"roteiro",
 	"arte",
@@ -596,4 +607,211 @@ export async function applyWorkFieldPatches(
 		applied += 1;
 	}
 	return applied;
+}
+
+const CHARACTER_KEYS_TO_SYNC = [
+	"type",
+	"nome",
+	"variante",
+	"personagem_base",
+	"linha_variante",
+	"universo",
+	"terra",
+	"editora",
+	"afiliacao",
+	"avatar",
+	"descricao",
+];
+
+function findExistingCharacterFile(
+	app: App,
+	cleanName: string,
+	folder: string
+): TFile | null {
+	const directPath = normalizePath(`${folder}/${sanitizeFileName(cleanName)}.md`);
+	const direct = app.vault.getAbstractFileByPath(directPath);
+	if (direct instanceof TFile) return direct;
+
+	const targetKey = normalizeCharacterKey(cleanName);
+	if (!targetKey) return null;
+
+	for (const f of app.vault.getMarkdownFiles()) {
+		if (!f.path.startsWith(`${folder}/`)) continue;
+		if (normalizeCharacterKey(f.basename) === targetKey) return f;
+		const fm = app.metadataCache.getFileCache(f)?.frontmatter as
+			| Record<string, unknown>
+			| undefined;
+		if (typeof fm?.nome === "string" && normalizeCharacterKey(fm.nome) === targetKey) {
+			return f;
+		}
+	}
+	return null;
+}
+
+export async function createOrUpdateCharacterNote(
+	app: App,
+	fields: CharacterEditableFields,
+	settings: InkVaultSettings,
+	existingPath?: string
+): Promise<TFile> {
+	const folder = normalizePath(settings.charactersFolder || "Personagens");
+	await ensureFolderExists(app, folder);
+
+	// If creating/editing a variant, ensure its Base Character note also exists
+	if (fields.variante && fields.personagemBase.trim()) {
+		const baseClean = stripCharacterLink(fields.personagemBase);
+		if (baseClean && !findExistingCharacterFile(app, baseClean, folder)) {
+			const basePath = normalizePath(`${folder}/${sanitizeFileName(baseClean)}.md`);
+			const baseFile = await app.vault.create(basePath, "\n");
+			const baseFm = buildCharacterFrontmatter({
+				nome: baseClean,
+				variante: false,
+				personagemBase: "",
+				linhaVariante: "",
+				universo: "",
+				terra: "",
+				editora: fields.editora,
+				afiliacao: [],
+				avatar: "",
+				descricao: "",
+			});
+			await app.fileManager.processFrontMatter(baseFile, (fm: Record<string, unknown>) => {
+				for (const key of CHARACTER_KEYS_TO_SYNC) {
+					if (key in baseFm) fm[key] = baseFm[key];
+				}
+			});
+		}
+	}
+
+	let targetFile: TFile | null = null;
+	if (existingPath) {
+		const found = app.vault.getAbstractFileByPath(existingPath);
+		if (found instanceof TFile) targetFile = found;
+	}
+	if (!targetFile) {
+		targetFile = findExistingCharacterFile(app, fields.nome, folder);
+	}
+	if (!targetFile) {
+		const safeName = sanitizeFileName(fields.nome || "Personagem") || "Personagem";
+		const targetPath = normalizePath(`${folder}/${safeName}.md`);
+		targetFile = await app.vault.create(targetPath, "\n");
+	}
+
+	const nextFm = buildCharacterFrontmatter(fields);
+	await app.fileManager.processFrontMatter(targetFile, (fm: Record<string, unknown>) => {
+		for (const key of CHARACTER_KEYS_TO_SYNC) {
+			if (key in nextFm) {
+				fm[key] = nextFm[key];
+			} else {
+				delete fm[key];
+			}
+		}
+	});
+
+	return targetFile;
+}
+
+/**
+ * Smart auto-creation for character & variant notes referenced by a work:
+ * - Creates missing Personagens/<Name>.md
+ * - If "<Base> (<Variant>)" syntax is detected, marks variante: true, links personagem_base: "[[Base]]",
+ *   and also creates Personagens/<Base>.md if missing.
+ */
+export async function ensureCharacterNotesExist(
+	app: App,
+	characterNames: string[],
+	settings: InkVaultSettings,
+	contextHint?: { editora?: string; universo?: string }
+): Promise<number> {
+	const folder = normalizePath(settings.charactersFolder || "Personagens");
+	const cleanNames = characterNames
+		.map(stripCharacterLink)
+		.filter(Boolean)
+		.filter((v, idx, arr) => arr.indexOf(v) === idx);
+	if (cleanNames.length === 0) return 0;
+
+	await ensureFolderExists(app, folder);
+	let createdCount = 0;
+
+	for (const name of cleanNames) {
+		const parsed = parseCharacterVariantSyntax(name);
+
+		if (parsed.isVariant && parsed.baseName) {
+			if (!findExistingCharacterFile(app, parsed.baseName, folder)) {
+				await createOrUpdateCharacterNote(
+					app,
+					{
+						nome: parsed.baseName,
+						variante: false,
+						personagemBase: "",
+						linhaVariante: "",
+						universo: "",
+						terra: "",
+						editora: contextHint?.editora ?? "",
+						afiliacao: [],
+						avatar: "",
+						descricao: "",
+					},
+					settings
+				);
+				createdCount += 1;
+			}
+		}
+
+		if (!findExistingCharacterFile(app, parsed.nome, folder)) {
+			await createOrUpdateCharacterNote(
+				app,
+				{
+					nome: parsed.nome,
+					variante: parsed.isVariant,
+					personagemBase: parsed.baseName,
+					linhaVariante: parsed.variantTag,
+					universo: parsed.isVariant ? contextHint?.universo ?? "" : "",
+					terra: "",
+					editora: contextHint?.editora ?? "",
+					afiliacao: [],
+					avatar: "",
+					descricao: "",
+				},
+				settings
+			);
+			createdCount += 1;
+		}
+	}
+
+	return createdCount;
+}
+
+/**
+ * Applies a curated Ink Vault color & physics preset to .obsidian/graph.json
+ * while preserving unrelated user fields.
+ */
+export async function applyGraphViewPreset(
+	app: App,
+	presetId: GraphPresetId,
+	settings: InkVaultSettings
+): Promise<void> {
+	const graphPath = normalizePath(`${app.vault.configDir}/graph.json`);
+	let existing: Record<string, unknown> = {};
+
+	try {
+		if (await app.vault.adapter.exists(graphPath)) {
+			const raw = await app.vault.adapter.read(graphPath);
+			const parsed: unknown = JSON.parse(raw);
+			if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+				existing = parsed as Record<string, unknown>;
+			}
+		}
+	} catch {
+		existing = {};
+	}
+
+	const nextConfig = mergeGraphConfigWithPreset(existing, presetId, {
+		worksFolder: settings.worksFolder,
+		charactersFolder: settings.charactersFolder,
+		listsFolder: settings.listsFolder,
+		subscriptionsFolder: settings.subscriptionsFolder,
+	});
+
+	await app.vault.adapter.write(graphPath, `${JSON.stringify(nextConfig, null, 2)}\n`);
 }

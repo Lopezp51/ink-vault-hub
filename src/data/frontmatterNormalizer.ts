@@ -15,6 +15,7 @@ import {
 	parseVolumeNumber,
 	workTypeToId,
 } from "./publishersAndTypes";
+import { stripCharacterLink, toCharacterWikilink } from "./characters";
 
 export interface VaultFileMeta {
 	path: string;
@@ -177,6 +178,12 @@ export function normalizeWorkFromFrontmatter(
 	);
 
 	const colecoes = asStringArray(firstDefined(fm, ["colecoes", "Coleção", "colecao", "collections"]));
+	const personagens = asStringArray(
+		firstDefined(fm, ["personagens", "Personagens", "characters", "character"])
+	)
+		.map(stripCharacterLink)
+		.filter(Boolean)
+		.filter((v, idx, arr) => arr.indexOf(v) === idx);
 	let serie = asString(firstDefined(fm, ["serie", "Série", "series"]));
 	let volume = asString(firstDefined(fm, ["volume", "Volume", "vol"]));
 
@@ -347,6 +354,7 @@ export function normalizeWorkFromFrontmatter(
 		totalVolumesSerie,
 		colecoes,
 		universo,
+		personagens,
 
 		autores,
 		roteiro,
@@ -431,6 +439,10 @@ export function buildCanonicalFrontmatter(fields: WorkEditableFields): Record<st
 	setNum("total_volumes_serie", fields.totalVolumesSerie);
 	setArr("colecoes", fields.colecoes);
 	setStr("universo", fields.universo);
+	setArr(
+		"personagens",
+		(fields.personagens ?? []).map(toCharacterWikilink).filter(Boolean)
+	);
 
 	setArr("autores", fields.autores);
 	setArr("roteiro", fields.roteiro);

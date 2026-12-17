@@ -30,6 +30,7 @@ export interface BulkWorkEditDraft {
 	nota: number | "" | null; // null = keep, "" = clear, number = set
 	serie: string | null; // null = keep, string = set
 	colecaoAdd: string; // non-empty = append if missing
+	personagemAdd: string; // non-empty = append if missing
 	seloAdd: string; // non-empty = append if missing
 	editoraAdd: string; // non-empty = append if missing
 	favorito: boolean | null; // null = keep
@@ -89,6 +90,7 @@ export function createEmptyBulkWorkDraft(): BulkWorkEditDraft {
 		nota: null,
 		serie: null,
 		colecaoAdd: "",
+		personagemAdd: "",
 		seloAdd: "",
 		editoraAdd: "",
 		favorito: null,
@@ -103,6 +105,7 @@ export function hasBulkDraftChanges(draft: BulkWorkEditDraft): boolean {
 		draft.nota !== null ||
 		draft.serie !== null ||
 		draft.colecaoAdd.trim().length > 0 ||
+		draft.personagemAdd.trim().length > 0 ||
 		draft.seloAdd.trim().length > 0 ||
 		draft.editoraAdd.trim().length > 0 ||
 		draft.favorito !== null ||
@@ -261,6 +264,10 @@ export function planBulkWorkPatches(
 		if (draft.colecaoAdd.trim()) {
 			const nextCols = appendUniqueTag(work.colecoes, draft.colecaoAdd);
 			if (nextCols) patch.colecoes = nextCols;
+		}
+		if (draft.personagemAdd.trim()) {
+			const nextChars = appendUniqueTag(work.personagens, draft.personagemAdd);
+			if (nextChars) patch.personagens = nextChars;
 		}
 		if (draft.seloAdd.trim()) {
 			const nextSelos = appendUniqueTag(work.seloOriginal, draft.seloAdd);

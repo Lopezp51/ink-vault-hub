@@ -1,4 +1,11 @@
-import type { FilterState, SortOption, WorkRecord, WorkTypeId } from "../types/work";
+import type {
+	CharacterRecord,
+	FilterState,
+	SortOption,
+	WorkRecord,
+	WorkTypeId,
+} from "../types/work";
+import { workMatchesCharacterFilter } from "./characters";
 
 function norm(s: string): string {
 	return s
@@ -11,7 +18,8 @@ function norm(s: string): string {
 export function applyFiltersAndSort(
 	works: WorkRecord[],
 	filters: FilterState,
-	intlLocale = "pt-BR"
+	intlLocale = "pt-BR",
+	characters: CharacterRecord[] = []
 ): WorkRecord[] {
 	const q = norm(filters.search);
 	const pubFilter = filters.publisher ? norm(filters.publisher) : null;
@@ -51,6 +59,17 @@ export function applyFiltersAndSort(
 			return false;
 		}
 		if (creatorFilter && !w.allCreators.some((c) => norm(c) === creatorFilter)) {
+			return false;
+		}
+		if (
+			filters.character &&
+			!workMatchesCharacterFilter(
+				w,
+				filters.character,
+				filters.includeCharacterVariants,
+				characters
+			)
+		) {
 			return false;
 		}
 		if (genreFilter && !w.generos.some((g) => norm(g) === genreFilter)) {
@@ -93,6 +112,7 @@ export function applyFiltersAndSort(
 				w.universo,
 				w.isbn,
 				...w.colecoes,
+				...w.personagens,
 				...w.allPublishers,
 				...w.allCreators,
 				...w.generos,
@@ -206,6 +226,7 @@ export function countActiveAdvancedFilters(filters: FilterState): number {
 	if (filters.series) count++;
 	if (filters.collection) count++;
 	if (filters.creator) count++;
+	if (filters.character) count++;
 	if (filters.genre) count++;
 	if (filters.mood) count++;
 	if (filters.onlyFavorites) count++;

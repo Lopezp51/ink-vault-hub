@@ -646,6 +646,7 @@ export function candidateToWorkDraft(c: WorkSearchCandidate): WorkEditableFields
 		totalVolumesSerie: c.totalVolumesSerie,
 		colecoes: [],
 		universo: "",
+		personagens: [],
 		autores: [...c.autores],
 		roteiro: [...c.roteiro],
 		arte: [...c.arte],
