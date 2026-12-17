@@ -26,11 +26,14 @@ import type { WorkSearchCandidate } from "../../providers/types";
 import type { SavedBannerItem } from "../../data/coverDownloader";
 import { detectDigitalFormat } from "../../data/digitalReader";
 import type { WorkNotebookData } from "../../data/workNotebook";
+import { findListsContainingWork, listContainsWork } from "../../data/curatedLists";
 import { StarRating } from "./StarRating";
 import { WorkNotebookPanel } from "./WorkNotebookPanel";
 import { GalleryLightbox } from "./GalleryLightbox";
 import type {
 	CanonicalWorkType,
+	CuratedListMode,
+	CuratedListRecord,
 	HeroFitMode,
 	InkVaultSettings,
 	OwnershipStatus,
@@ -234,6 +237,14 @@ interface WorkDetailModalProps {
 	onRemoveGalleryImage?: (work: WorkRecord, vaultPath: string) => Promise<void>;
 	onOpenDigitalFile?: (work: WorkRecord) => Promise<void>;
 	onRenderMarkdown?: (markdown: string, el: HTMLElement, sourcePath: string) => Promise<void>;
+	curatedLists?: CuratedListRecord[];
+	onToggleWorkInList?: (list: CuratedListRecord, work: WorkRecord) => Promise<void>;
+	onQuickCreateListWithWork?: (
+		title: string,
+		mode: CuratedListMode,
+		work: WorkRecord
+	) => Promise<void>;
+	onOpenList?: (filePath: string) => void;
 	onFilterBySeries?: (series: string) => void;
 	onFilterByCollection?: (collection: string) => void;
 	onFilterByCreator?: (creator: string) => void;
@@ -266,6 +277,10 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 	onRemoveGalleryImage,
 	onOpenDigitalFile,
 	onRenderMarkdown,
+	curatedLists = [],
+	onToggleWorkInList,
+	onQuickCreateListWithWork,
+	onOpenList,
 	onFilterBySeries,
 	onFilterByCollection,
 	onFilterByCreator,
@@ -307,6 +322,17 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 	const [uploadingGallery, setUploadingGallery] = useState(false);
 	const [draggingGallery, setDraggingGallery] = useState(false);
 	const [confirmDeleteGalleryPath, setConfirmDeleteGalleryPath] = useState<string | null>(null);
+
+	// Quick Lists popover state
+	const [showListsPopover, setShowListsPopover] = useState(false);
+	const [quickListTitle, setQuickListTitle] = useState("");
+	const [quickListMode, setQuickListMode] = useState<CuratedListMode>("reading-order");
+	const [savingQuickList, setSavingQuickList] = useState(false);
+
+	const memberLists = useMemo(
+		() => (work ? findListsContainingWork(curatedLists, work) : []),
+		[curatedLists, work]
+	);
 
 	// Inline API cover/metadata enrichment drawer inside Edit Mode
 	const [showLookup, setShowLookup] = useState(false);
@@ -929,6 +955,166 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 											</span>
 										</div>
 									</div>
+
+									{onToggleWorkInList ? (
+										<div className="ivh-work-lists-wrap">
+											<button
+												type="button"
+												className={`ivh-toggle-tile ${
+													memberLists.length > 0 ? "is-lists-on" : ""
+												}`}
+												onClick={() => setShowListsPopover((v) => !v)}
+											>
+												<span className="ivh-tile-icon">📚</span>
+												<div>
+													<strong>
+														{t("lists.quickBtn")}
+														{memberLists.length > 0
+															? ` (${memberLists.length})`
+															: ""}
+													</strong>
+													<span>
+														{memberLists.length > 0
+															? memberLists
+																	.slice(0, 2)
+																	.map((l) => l.titulo)
+																	.join(", ")
+															: t("lists.quickEmpty")}
+													</span>
+												</div>
+											</button>
+
+											{showListsPopover ? (
+												<div className="ivh-work-lists-popover">
+													<div className="ivh-work-lists-popover-head">
+														<strong>📚 {t("lists.quickTitle")}</strong>
+														<button
+															type="button"
+															className="ivh-btn ivh-btn-xs"
+															onClick={() => setShowListsPopover(false)}
+														>
+															×
+														</button>
+													</div>
+
+													{curatedLists.length > 0 ? (
+														<div className="ivh-work-lists-check-list">
+															{curatedLists.map((list) => {
+																const checked = listContainsWork(list, work);
+																return (
+																	<div
+																		key={list.filePath}
+																		className="ivh-work-lists-check-row"
+																	>
+																		<label className="ivh-check-inline">
+																			<input
+																				type="checkbox"
+																				checked={checked}
+																				onChange={() =>
+																					void onToggleWorkInList(list, work)
+																				}
+																			/>
+																			<span>
+																				{list.icone} {list.titulo}
+																			</span>
+																		</label>
+																		{onOpenList ? (
+																			<button
+																				type="button"
+																				className="ivh-btn ivh-btn-xs"
+																				title={t("lists.openList")}
+																				onClick={() => {
+																					setShowListsPopover(false);
+																					onOpenList(list.filePath);
+																				}}
+																			>
+																				↗
+																			</button>
+																		) : null}
+																	</div>
+																);
+															})}
+														</div>
+													) : (
+														<span className="ivh-sc-muted">
+															{t("lists.noListsYet")}
+														</span>
+													)}
+
+													{onQuickCreateListWithWork ? (
+														<div className="ivh-work-lists-quick-create">
+															<input
+																type="text"
+																className="ivh-input"
+																placeholder={t("lists.quickCreatePlaceholder")}
+																value={quickListTitle}
+																onChange={(e) => setQuickListTitle(e.target.value)}
+																onKeyDown={(e) => {
+																	if (
+																		e.key === "Enter" &&
+																		quickListTitle.trim() &&
+																		!savingQuickList
+																	) {
+																		e.preventDefault();
+																		setSavingQuickList(true);
+																		void onQuickCreateListWithWork(
+																			quickListTitle.trim(),
+																			quickListMode,
+																			work
+																		).finally(() => {
+																			setQuickListTitle("");
+																			setSavingQuickList(false);
+																		});
+																	}
+																}}
+															/>
+															<div className="ivh-work-lists-quick-create-row">
+																<select
+																	className="ivh-select"
+																	value={quickListMode}
+																	onChange={(e) =>
+																		setQuickListMode(
+																			e.target.value as CuratedListMode
+																		)
+																	}
+																>
+																	<option value="reading-order">
+																		🗺️ {t("lists.mode.readingOrder")}
+																	</option>
+																	<option value="ranking">
+																		🏆 {t("lists.mode.ranking")}
+																	</option>
+																	<option value="shelf">
+																		📚 {t("lists.mode.shelf")}
+																	</option>
+																</select>
+																<button
+																	type="button"
+																	className="ivh-btn ivh-btn-primary ivh-btn-xs"
+																	disabled={
+																		!quickListTitle.trim() || savingQuickList
+																	}
+																	onClick={() => {
+																		setSavingQuickList(true);
+																		void onQuickCreateListWithWork(
+																			quickListTitle.trim(),
+																			quickListMode,
+																			work
+																		).finally(() => {
+																			setQuickListTitle("");
+																			setSavingQuickList(false);
+																		});
+																	}}
+																>
+																	+ {t("lists.add")}
+																</button>
+															</div>
+														</div>
+													) : null}
+												</div>
+											) : null}
+										</div>
+									) : null}
 
 									{work.arquivoLeitura && onOpenDigitalFile ? (
 										<button

@@ -4,6 +4,7 @@ import type InkVaultHubPlugin from "../main";
 import { getIntlLocale, getSystemLanguage } from "../i18n";
 import { I18nProvider, useI18n } from "../i18n/react";
 import {
+	indexVaultCuratedLists,
 	indexVaultSubscriptions,
 	indexVaultWorks,
 	loadVaultReadingSessions,
@@ -11,6 +12,8 @@ import {
 } from "../data/vaultIndex";
 import type { ReadingSessionInput } from "../data/showcase";
 import { getSeriesBannerForName, normalizeSeriesBannerKey } from "../data/seriesBanners";
+import { createListEntryId, getWorkLinkStem } from "../data/curatedLists";
+import type { PlannedWorkPatch } from "../data/quickTriage";
 import {
 	applyFiltersAndSort,
 	computePublisherCounts,
@@ -30,7 +33,10 @@ import {
 	addWorkQuote,
 	addWorkReadingLogEntry,
 	adjustSubscriptionReceived,
+	applyWorkFieldPatches,
+	createCuratedListNote,
 	createWorkNote,
+	deleteCuratedListNote,
 	deleteWorkQuote,
 	deleteWorkReadingLogEntry,
 	markWorkAsArrived,
@@ -38,12 +44,17 @@ import {
 	readWorkNotebook,
 	readWorkReadingLog,
 	removeGalleryImageFromWork,
+	saveCuratedListNote,
 	saveWorkReview,
+	toggleWorkInCuratedList,
 	updateWorkFrontmatter,
 	workRecordToEditable,
 } from "../data/workWriter";
 import {
 	DEFAULT_FILTER_STATE,
+	type CuratedListDraft,
+	type CuratedListMode,
+	type CuratedListRecord,
 	type FilterState,
 	type HubTabId,
 	type InkVaultSettings,
@@ -68,6 +79,8 @@ import { ShowcaseView } from "./components/ShowcaseView";
 import { SeriesView } from "./components/SeriesView";
 import { SeriesBanner } from "./components/SeriesBanner";
 import { SeriesBannerModal } from "./components/SeriesBannerModal";
+import { CuratedListsView } from "./components/CuratedListsView";
+import { QuickTriageModal } from "./components/QuickTriageModal";
 
 const InkHubInner: React.FC<{
 	plugin: InkVaultHubPlugin;
@@ -81,6 +94,8 @@ const InkHubInner: React.FC<{
 	const [subscriptions, setSubscriptions] = useState<SubscriptionRecord[]>(() =>
 		indexVaultSubscriptions(plugin.app, settings)
 	);
+	const [curatedLists, setCuratedLists] = useState<CuratedListRecord[]>([]);
+	const [selectedListPath, setSelectedListPath] = useState<string | null>(null);
 	const [sessionsByWork, setSessionsByWork] = useState<Record<string, ReadingSessionInput[]>>({});
 	const [activeTab, setActiveTab] = useState<HubTabId>(
 		settings.openInShowcase ? "showcase" : "library"
@@ -90,6 +105,7 @@ const InkHubInner: React.FC<{
 	const [viewMode, setViewMode] = useState<ViewMode>(settings.defaultViewMode);
 	const [selectedWorkPath, setSelectedWorkPath] = useState<string | null>(null);
 	const [isCreating, setIsCreating] = useState(false);
+	const [isTriageOpen, setIsTriageOpen] = useState(false);
 	const [editingBannerSeries, setEditingBannerSeries] = useState<string | null>(null);
 	const [navHistory, setNavHistory] = useState<HubNavHistory>(() => createEmptyHistory());
 
@@ -219,28 +235,47 @@ const InkHubInner: React.FC<{
 		};
 	}, [plugin, leaf, handleGoBack, handleGoForward]);
 
+	// Listen for Obsidian command palette trigger to open Quick Triage
+	useEffect(() => {
+		return plugin.onOpenTriage(() => {
+			setSelectedWorkPath(null);
+			setIsCreating(false);
+			setIsTriageOpen(true);
+		});
+	}, [plugin]);
+
 	// Re-index reactively on vault / metadataCache changes (debounced)
 	useEffect(() => {
 		let timer: number | null = null;
+		let cancelled = false;
+		const refreshLists = () => {
+			void indexVaultCuratedLists(plugin.app, plugin.settings).then((loaded) => {
+				if (!cancelled) setCuratedLists(loaded);
+			});
+		};
 		const refresh = () => {
 			if (timer !== null) window.clearTimeout(timer);
 			timer = window.setTimeout(() => {
 				setWorks(indexVaultWorks(plugin.app, plugin.settings));
 				setSubscriptions(indexVaultSubscriptions(plugin.app, plugin.settings));
+				refreshLists();
 			}, 120);
 		};
 
 		setWorks(indexVaultWorks(plugin.app, settings));
 		setSubscriptions(indexVaultSubscriptions(plugin.app, settings));
+		refreshLists();
 
 		const refs = [
 			plugin.app.metadataCache.on("changed", refresh),
 			plugin.app.vault.on("create", refresh),
 			plugin.app.vault.on("delete", refresh),
 			plugin.app.vault.on("rename", refresh),
+			plugin.app.vault.on("modify", refresh),
 		];
 
 		return () => {
+			cancelled = true;
 			if (timer !== null) window.clearTimeout(timer);
 			for (const ref of refs) {
 				plugin.app.metadataCache.offref(ref);
@@ -269,6 +304,7 @@ const InkHubInner: React.FC<{
 		() => applyFiltersAndSort(works, filters, getIntlLocale(locale)),
 		[works, filters, locale]
 	);
+	const unreviewedCount = useMemo(() => works.filter((w) => !w.revisado).length, [works]);
 
 	const selectedWork = useMemo(
 		() => (selectedWorkPath ? works.find((w) => w.filePath === selectedWorkPath) ?? null : null),
@@ -656,7 +692,105 @@ const InkHubInner: React.FC<{
 		[plugin]
 	);
 
-	const modalOpen = Boolean(selectedWork || isCreating || editingBannerSeries);
+	const refreshCuratedListsNow = useCallback(async () => {
+		const loaded = await indexVaultCuratedLists(plugin.app, plugin.settings);
+		setCuratedLists(loaded);
+	}, [plugin]);
+
+	const handleCreateCuratedList = useCallback(
+		async (draft: CuratedListDraft): Promise<string | null> => {
+			const created = await createCuratedListNote(plugin.app, draft, plugin.settings);
+			new Notice(t("lists.createdNotice", { title: draft.titulo }));
+			await refreshCuratedListsNow();
+			return created.path;
+		},
+		[plugin, t, refreshCuratedListsNow]
+	);
+
+	const handleSaveCuratedList = useCallback(
+		async (list: CuratedListRecord, nextDraft: CuratedListDraft) => {
+			await saveCuratedListNote(plugin.app, list, nextDraft);
+			await refreshCuratedListsNow();
+		},
+		[plugin, refreshCuratedListsNow]
+	);
+
+	const handleDeleteCuratedList = useCallback(
+		async (list: CuratedListRecord) => {
+			await deleteCuratedListNote(plugin.app, list.filePath);
+			new Notice(t("lists.deletedNotice", { title: list.titulo }));
+			await refreshCuratedListsNow();
+		},
+		[plugin, t, refreshCuratedListsNow]
+	);
+
+	const handleToggleWorkInList = useCallback(
+		async (list: CuratedListRecord, work: WorkRecord) => {
+			const added = await toggleWorkInCuratedList(plugin.app, list, work);
+			new Notice(
+				added
+					? t("lists.addedWorkNotice", { list: list.titulo })
+					: t("lists.removedWorkNotice", { list: list.titulo })
+			);
+			await refreshCuratedListsNow();
+		},
+		[plugin, t, refreshCuratedListsNow]
+	);
+
+	const handleQuickCreateListWithWork = useCallback(
+		async (title: string, mode: CuratedListMode, work: WorkRecord) => {
+			const icon = mode === "reading-order" ? "🗺️" : mode === "ranking" ? "🏆" : "📚";
+			await createCuratedListNote(
+				plugin.app,
+				{
+					titulo: title,
+					descricao: "",
+					icone: icon,
+					modo: mode,
+					destaque: false,
+					entries: [
+						{
+							id: createListEntryId("w"),
+							kind: "work",
+							linkTarget: getWorkLinkStem(work),
+							note: "",
+						},
+					],
+				},
+				plugin.settings
+			);
+			new Notice(t("lists.createdNotice", { title }));
+			await refreshCuratedListsNow();
+		},
+		[plugin, t, refreshCuratedListsNow]
+	);
+
+	const handleOpenListFromModal = useCallback(
+		(filePath: string) => {
+			setSelectedListPath(filePath);
+			navigateTo({
+				tab: "lists",
+				filters: currentSnapshotRef.current.filters,
+				selectedWorkPath: null,
+			});
+		},
+		[navigateTo]
+	);
+
+	const handleApplyTriagePatches = useCallback(
+		async (patches: PlannedWorkPatch[], noticeLabel?: string): Promise<number> => {
+			const byPath = new Map(works.map((w) => [w.filePath, w]));
+			const count = await applyWorkFieldPatches(plugin.app, byPath, patches);
+			if (noticeLabel) {
+				new Notice(noticeLabel);
+			}
+			setWorks(indexVaultWorks(plugin.app, plugin.settings));
+			return count;
+		},
+		[plugin, works]
+	);
+
+	const modalOpen = Boolean(selectedWork || isCreating || editingBannerSeries || isTriageOpen);
 
 	const rootStyle = useMemo(
 		() =>
@@ -695,6 +829,12 @@ const InkHubInner: React.FC<{
 					shownCount={filteredWorks.length}
 					totalCount={works.length}
 					hideEmptyByDefault={settings.hideEmptyPublishers}
+					unreviewedCount={unreviewedCount}
+					onOpenTriage={() => {
+						setSelectedWorkPath(null);
+						setIsCreating(false);
+						setIsTriageOpen(true);
+					}}
 					onNewWork={() => {
 						setSelectedWorkPath(null);
 						setIsCreating(true);
@@ -765,17 +905,17 @@ const InkHubInner: React.FC<{
 					) : null}
 
 					{activeTab === "lists" ? (
-						<section className="ivh-phase-card">
-							<h2>{t("hub.phasePreview.listsTitle")}</h2>
-							<p>{t("hub.phasePreview.listsDesc")}</p>
-							<button
-								type="button"
-								className="ivh-btn ivh-btn-primary"
-								onClick={() => handleTabChange("library")}
-							>
-								{t("hub.phasePreview.goLibrary")}
-							</button>
-						</section>
+						<CuratedListsView
+							lists={curatedLists}
+							works={works}
+							selectedListPath={selectedListPath}
+							onSelectListPath={setSelectedListPath}
+							onSelectWork={handleSelectWork}
+							onOpenNote={handleOpenNote}
+							onCreateList={handleCreateCuratedList}
+							onSaveList={handleSaveCuratedList}
+							onDeleteList={handleDeleteCuratedList}
+						/>
 					) : null}
 				</main>
 			</div>
@@ -814,6 +954,10 @@ const InkHubInner: React.FC<{
 					onRemoveGalleryImage={handleRemoveGalleryImage}
 					onOpenDigitalFile={handleOpenDigitalFile}
 					onRenderMarkdown={handleRenderMarkdown}
+					curatedLists={curatedLists}
+					onToggleWorkInList={handleToggleWorkInList}
+					onQuickCreateListWithWork={handleQuickCreateListWithWork}
+					onOpenList={handleOpenListFromModal}
 					onFilterBySeries={handleFilterBySeries}
 					onFilterByCollection={handleFilterByCollection}
 					onFilterByCreator={handleFilterByCreator}
@@ -848,6 +992,16 @@ const InkHubInner: React.FC<{
 					onOpenSettings={() => plugin.openSettings("integrations")}
 					onUploadImage={handleUploadImage}
 					onCreateWork={handleCreateFromAddModal}
+				/>
+			) : null}
+
+			{isTriageOpen ? (
+				<QuickTriageModal
+					allWorks={works}
+					filteredWorks={filteredWorks}
+					onApplyPatches={handleApplyTriagePatches}
+					onOpenWork={handleSelectWork}
+					onClose={() => setIsTriageOpen(false)}
 				/>
 			) : null}
 		</div>

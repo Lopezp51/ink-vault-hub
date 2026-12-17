@@ -35,6 +35,8 @@ interface FilterBarProps {
 	shownCount: number;
 	totalCount: number;
 	hideEmptyByDefault: boolean;
+	unreviewedCount?: number;
+	onOpenTriage?: () => void;
 	onNewWork: () => void;
 	onOpenSettings: () => void;
 }
@@ -56,6 +58,8 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 	shownCount,
 	totalCount,
 	hideEmptyByDefault,
+	unreviewedCount = 0,
+	onOpenTriage,
 	onNewWork,
 	onOpenSettings,
 }) => {
@@ -205,6 +209,20 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 									</button>
 								))}
 							</div>
+
+							{onOpenTriage ? (
+								<button
+									type="button"
+									className="ivh-btn ivh-btn-subtle"
+									onClick={onOpenTriage}
+									title={t("triage.toolbarTooltip")}
+								>
+									⚡ {t("triage.toolbarBtn")}
+									{unreviewedCount > 0 ? (
+										<span className="ivh-pill-count">{unreviewedCount}</span>
+									) : null}
+								</button>
+							) : null}
 						</>
 					) : null}
 
