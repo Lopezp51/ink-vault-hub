@@ -1,6 +1,6 @@
 {
 	"name": "ink-vault-hub",
-	"version": "0.5.0",
+	"version": "0.6.0",
 	"description": "Markdown-first visual hub for comics, manga, and books in Obsidian with Series Gap Tracker, Reading Goals, Curated Lists, Annual Wrapped, and optional Google Books, BrasilAPI, AniList, Metron & Comic Vine integrations.",
 	"main": "main.js",
 	"scripts": {
