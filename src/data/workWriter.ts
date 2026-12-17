@@ -1,6 +1,12 @@
 import { App, TFile, normalizePath } from "obsidian";
 import type { ResolvedLocale } from "../i18n/types";
-import type { InkVaultSettings, WorkEditableFields, WorkRecord } from "../types/work";
+import type {
+	CuratedListDraft,
+	CuratedListRecord,
+	InkVaultSettings,
+	WorkEditableFields,
+	WorkRecord,
+} from "../types/work";
 import { buildCanonicalFrontmatter } from "./frontmatterNormalizer";
 import { workTypeToFolderName } from "./publishersAndTypes";
 import {
@@ -20,6 +26,8 @@ import {
 } from "./workNotebook";
 import { saveNonDestructiveAssetToVault } from "./coverDownloader";
 import { detectDigitalFormat, stripDigitalWikilink } from "./digitalReader";
+import { serializeCuratedListMarkdown, toggleWorkInListEntries } from "./curatedLists";
+import type { PlannedWorkPatch } from "./quickTriage";
 
 function sanitizeFileName(name: string): string {
 	return name
@@ -506,4 +514,86 @@ export async function openDigitalWorkFile(
 	}
 
 	return { ok: false, error: `File not found in vault: ${cleaned}` };
+}
+
+export async function createCuratedListNote(
+	app: App,
+	draft: CuratedListDraft,
+	settings: InkVaultSettings
+): Promise<TFile> {
+	const folder = normalizePath(settings.listsFolder || "Listas");
+	await ensureFolderExists(app, folder);
+
+	const baseName = sanitizeFileName(draft.titulo || "Nova Lista") || "Nova Lista";
+	let candidate = normalizePath(`${folder}/${baseName}.md`);
+	let counter = 2;
+	while (app.vault.getAbstractFileByPath(candidate)) {
+		candidate = normalizePath(`${folder}/${baseName} (${counter}).md`);
+		counter += 1;
+	}
+
+	const today = getLocalTodayIso();
+	const content = serializeCuratedListMarkdown(draft, {
+		criadoEm: today,
+		atualizadoEm: today,
+	});
+	return app.vault.create(candidate, content);
+}
+
+export async function saveCuratedListNote(
+	app: App,
+	list: Pick<CuratedListRecord, "filePath" | "criadoEm">,
+	nextDraft: CuratedListDraft
+): Promise<void> {
+	const file = app.vault.getAbstractFileByPath(list.filePath);
+	if (!(file instanceof TFile)) {
+		throw new Error(`List note not found: ${list.filePath}`);
+	}
+	const content = serializeCuratedListMarkdown(nextDraft, {
+		criadoEm: list.criadoEm || getLocalTodayIso(),
+		atualizadoEm: getLocalTodayIso(),
+	});
+	await app.vault.modify(file, content);
+}
+
+export async function deleteCuratedListNote(app: App, filePath: string): Promise<void> {
+	const file = app.vault.getAbstractFileByPath(filePath);
+	if (!(file instanceof TFile)) return;
+	await app.vault.trash(file, true);
+}
+
+export async function toggleWorkInCuratedList(
+	app: App,
+	list: CuratedListRecord,
+	work: WorkRecord
+): Promise<boolean> {
+	const { entries, added } = toggleWorkInListEntries(list.entries, work);
+	await saveCuratedListNote(app, list, {
+		titulo: list.titulo,
+		descricao: list.descricao,
+		icone: list.icone,
+		modo: list.modo,
+		destaque: list.destaque,
+		entries,
+	});
+	return added;
+}
+
+export async function applyWorkFieldPatches(
+	app: App,
+	worksByPath: ReadonlyMap<string, WorkRecord>,
+	patches: PlannedWorkPatch[]
+): Promise<number> {
+	let applied = 0;
+	for (const item of patches) {
+		const work = worksByPath.get(item.filePath);
+		if (!work) continue;
+		const next: WorkEditableFields = {
+			...workRecordToEditable(work),
+			...item.after,
+		};
+		await updateWorkFrontmatter(app, item.filePath, next);
+		applied += 1;
+	}
+	return applied;
 }

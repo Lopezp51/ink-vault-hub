@@ -11,6 +11,7 @@ export default class InkVaultHubPlugin extends Plugin {
 	settings: InkVaultSettings = { ...DEFAULT_SETTINGS };
 	private settingTab: InkVaultSettingTab | null = null;
 	private settingsListeners = new Set<SettingsListener>();
+	private triageListeners = new Set<() => void>();
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -33,6 +34,14 @@ export default class InkVaultHubPlugin extends Plugin {
 		});
 
 		this.addCommand({
+			id: "open-ink-vault-hub-triage",
+			name: t("plugin.openTriageCommand"),
+			callback: () => {
+				void this.openQuickTriage();
+			},
+		});
+
+		this.addCommand({
 			id: "open-ink-vault-hub-settings",
 			name: t("plugin.openSettingsCommand"),
 			callback: () => {
@@ -46,6 +55,7 @@ export default class InkVaultHubPlugin extends Plugin {
 
 	onunload(): void {
 		this.settingsListeners.clear();
+		this.triageListeners.clear();
 	}
 
 	async loadSettings(): Promise<void> {
@@ -71,6 +81,22 @@ export default class InkVaultHubPlugin extends Plugin {
 		return () => {
 			this.settingsListeners.delete(listener);
 		};
+	}
+
+	onOpenTriage(listener: () => void): () => void {
+		this.triageListeners.add(listener);
+		return () => {
+			this.triageListeners.delete(listener);
+		};
+	}
+
+	async openQuickTriage(): Promise<void> {
+		await this.activateHubView();
+		window.setTimeout(() => {
+			for (const listener of this.triageListeners) {
+				listener();
+			}
+		}, 60);
 	}
 
 	openSettings(tab: SettingsTabId = "integrations"): void {
