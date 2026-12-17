@@ -33,18 +33,24 @@
 - [x] **Fase 5 — Listas Curadas, Ordens de Leitura & Triagem Rápida:**
   - `CuratedListsView.tsx` (*Ranking*, *Prateleira Livre* e *Ordem de Leitura / Cronologia* com divisores de arco `###`, Drag & Drop, progresso `X/Y lidos`, destaque *Próxima da ordem* e popover rápido `📚 Listas` no Modal Studio)
   - `QuickTriageModal.tsx` (Flashcard com alternador `Status 1–6` / `Nota 1–5` / `Posse 1–5` + Tabela em lote com `Shift+Clique` + pilha de Desfazer `Ctrl+Z` + comando `Ctrl+P`)
-- [ ] **Fase 5B — Personagens, Variantes & Motor de Conexões/Cores do Graph View:**
-  - Notas de `Personagens/*.md` (`type: personagem`) com hierarquia **Personagem Base ↔ Variantes** (ex.: `Batman` ← `Batman (Absolute)`, `Mulher-Maravilha` ← `Mulher-Maravilha (Absolute)`), campo `personagens` nas obras (aceitando `[[wikilinks]]`) e filtro clicável no Modal Studio
-  - Conexões reais no Graph View (`Obras ↔ Personagens/Variantes ↔ Universos/Sagas ↔ Séries ↔ Assinaturas`)
-  - Botão/comando **"Aplicar Preset de Cores no Graph View"** configurando `.obsidian/graph.json` (`colorGroups` por Tipo de Obra, Editora/Selo, Personagens, Variantes, Universos, Assinaturas e Listas, com `showTags: false` e `showAttachments: false`)
+- [x] **Fase 5B — Personagens, Variantes & Motor de Conexões/Cores do Graph View:**
+  - Notas de `Personagens/*.md` (`type: personagem`) no modelo **Personagem Base (continuidade principal) + Variantes Marcantes** (`Mulher-Maravilha` ← `Mulher-Maravilha (Absolute)`), auto-criação inteligente Base+Variante via `[[wikilinks]]`, 3º modo `[Personagens]` na aba Séries, chips clicáveis no Modal Studio e adição em lote na Triagem
+  - 2 presets 1-clique para `.obsidian/graph.json` (**Por Editora/Selo** e **Por Tipo de Obra**) via aba Personagens, Configurações e `Ctrl+P`
 - [ ] **Fase 6 — Analytics v2, Metas, DNA de Criadores, Reading Wrapped & Assinaturas/Rastreio:**
   - `StatsPanel.tsx` (4 abas: Metas, Financeiro/Custo por página/Pilha da Vergonha, Saúde TBR, Criadores & DNA)
   - `AnnualWrappedModal.tsx` (*Reading Wrapped* anual/geral + exportação `.md`)
   - `SubscriptionsTrackingModal.tsx` (Assinaturas `Assinaturas/*.md` + Pré-Vendas/Em Trânsito com botão 1 clique *Chegou!*)
+- [ ] **Fase 6B — Capas Variantes (*Variant Covers*):**
+  - Seção/gerenciador de **Capas Variantes** por obra (upload, arrastar ou `Ctrl+V` salvo fora do Git em `assets/`, com rótulo/artista da capa ex.: *Capa B — Peach Momoko*, *1:25 Incentive*, *Capa Exclusiva CCXP*)
+  - Permitir **alternar qual capa fica ativa** no pôster da Biblioteca/Modal Studio ou visualizar todas em carrossel/Lightbox, além de sinalizar edições que são *Capa Variante* na coleção
 - [ ] **Fase 7 — Configurações 6 Abas (Preview ao Vivo + Backup), Migração Completa (833 obras) & Release `1.0.0` (BRAT):**
   - Configurações completas (`Geral`, `Cards & Grid`, `Biblioteca`, `Integrações`, `Dados & Backup`, `Sobre`)
   - Migração completa (`--all`) + README bilíngue (`README.md` / `README.pt-BR.md`) + Release `1.0.0`
-- [ ] **Entrega Final — Skill Antigravity `ink-vault-curator` (Enriquecimento Inteligente via `revisado: false`):**
+- [ ] **Fase 8 — Curadoria, Enriquecimento & Ligações do Acervo Migrado (~833 obras):**
+  - Rodar revisão sistemática das notas migradas (`revisado: false`) para completar metadados ausentes (roteiristas, artistas/desenhistas, coloristas, tradutores, páginas, datas, ISBN, capas)
+  - Criar os **Personagens Base** e **Variantes Marcantes** em `Personagens/*.md` e vincular `personagens: ["[[...]]"]` nas obras correspondentes
+  - Construir e conectar as principais **Listas & Ordens de Leitura** em `Listas/*.md`, aplicar o preset de cores do **Graph View** e marcar as notas concluídas como `revisado: true`
+- [ ] **Entrega Final — Skill Antigravity `ink-vault-curator` (Enriquecimento Contínuo via `revisado: false`):**
   - Skill dedicada criada após todo o schema final (Obras, Personagens/Variantes, Sagas e Graph View) estar 100% fechado
   - Varre `Acervo/**/*.md` com `revisado: false`, pesquisa edições brasileiras exatas (Panini, JBC, Pipoca & Nanquim, Guia dos Quadrinhos, Amazon BR, Comic Vine), preenche equipe criativa/páginas/datas/sinopse, baixa capa oficial em `assets/covers/<nome-da-nota>`, vincula Personagens/Variantes e marca `revisado: true`
   - Funciona sob demanda no chat e pronta para agendamento opcional (`/schedule` / `/automation`)

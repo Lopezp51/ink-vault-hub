@@ -4,6 +4,7 @@ import type InkVaultHubPlugin from "../main";
 import { getIntlLocale, getSystemLanguage } from "../i18n";
 import { I18nProvider, useI18n } from "../i18n/react";
 import {
+	indexVaultCharacters,
 	indexVaultCuratedLists,
 	indexVaultSubscriptions,
 	indexVaultWorks,
@@ -33,12 +34,15 @@ import {
 	addWorkQuote,
 	addWorkReadingLogEntry,
 	adjustSubscriptionReceived,
+	applyGraphViewPreset,
 	applyWorkFieldPatches,
 	createCuratedListNote,
+	createOrUpdateCharacterNote,
 	createWorkNote,
 	deleteCuratedListNote,
 	deleteWorkQuote,
 	deleteWorkReadingLogEntry,
+	ensureCharacterNotesExist,
 	markWorkAsArrived,
 	openDigitalWorkFile,
 	readWorkNotebook,
@@ -52,10 +56,13 @@ import {
 } from "../data/workWriter";
 import {
 	DEFAULT_FILTER_STATE,
+	type CharacterEditableFields,
+	type CharacterRecord,
 	type CuratedListDraft,
 	type CuratedListMode,
 	type CuratedListRecord,
 	type FilterState,
+	type GraphPresetId,
 	type HubTabId,
 	type InkVaultSettings,
 	type SeriesBannerConfig,
@@ -93,6 +100,9 @@ const InkHubInner: React.FC<{
 	);
 	const [subscriptions, setSubscriptions] = useState<SubscriptionRecord[]>(() =>
 		indexVaultSubscriptions(plugin.app, settings)
+	);
+	const [characters, setCharacters] = useState<CharacterRecord[]>(() =>
+		indexVaultCharacters(plugin.app, settings)
 	);
 	const [curatedLists, setCuratedLists] = useState<CuratedListRecord[]>([]);
 	const [selectedListPath, setSelectedListPath] = useState<string | null>(null);
@@ -258,12 +268,14 @@ const InkHubInner: React.FC<{
 			timer = window.setTimeout(() => {
 				setWorks(indexVaultWorks(plugin.app, plugin.settings));
 				setSubscriptions(indexVaultSubscriptions(plugin.app, plugin.settings));
+				setCharacters(indexVaultCharacters(plugin.app, plugin.settings));
 				refreshLists();
 			}, 120);
 		};
 
 		setWorks(indexVaultWorks(plugin.app, settings));
 		setSubscriptions(indexVaultSubscriptions(plugin.app, settings));
+		setCharacters(indexVaultCharacters(plugin.app, settings));
 		refreshLists();
 
 		const refs = [
@@ -301,8 +313,8 @@ const InkHubInner: React.FC<{
 		[works, filters.workType]
 	);
 	const filteredWorks = useMemo(
-		() => applyFiltersAndSort(works, filters, getIntlLocale(locale)),
-		[works, filters, locale]
+		() => applyFiltersAndSort(works, filters, getIntlLocale(locale), characters),
+		[works, filters, locale, characters]
 	);
 	const unreviewedCount = useMemo(() => works.filter((w) => !w.revisado).length, [works]);
 
@@ -438,6 +450,21 @@ const InkHubInner: React.FC<{
 			} else {
 				const created = await createWorkNote(plugin.app, finalFields, plugin.settings);
 				new Notice(t("modal.created", { path: created.path }));
+			}
+			if (finalFields.personagens.length > 0) {
+				const createdChars = await ensureCharacterNotesExist(
+					plugin.app,
+					finalFields.personagens,
+					plugin.settings,
+					{
+						editora: finalFields.seloOriginal[0] || finalFields.editora[0] || "",
+						universo: finalFields.universo || finalFields.colecoes[0] || "",
+					}
+				);
+				if (createdChars > 0) {
+					new Notice(t("characters.autoCreatedNotice", { count: createdChars }));
+					setCharacters(indexVaultCharacters(plugin.app, plugin.settings));
+				}
 			}
 			setWorks(indexVaultWorks(plugin.app, plugin.settings));
 		},
@@ -594,6 +621,18 @@ const InkHubInner: React.FC<{
 				}
 			}
 			const created = await createWorkNote(plugin.app, finalFields, plugin.settings);
+			if (finalFields.personagens.length > 0) {
+				await ensureCharacterNotesExist(
+					plugin.app,
+					finalFields.personagens,
+					plugin.settings,
+					{
+						editora: finalFields.seloOriginal[0] || finalFields.editora[0] || "",
+						universo: finalFields.universo || finalFields.colecoes[0] || "",
+					}
+				);
+				setCharacters(indexVaultCharacters(plugin.app, plugin.settings));
+			}
 			new Notice(
 				coverFailed
 					? t("addWork.coverDownloadFailed")
@@ -653,6 +692,45 @@ const InkHubInner: React.FC<{
 			});
 		},
 		[navigateTo]
+	);
+
+	const handleFilterByCharacter = useCallback(
+		(characterName: string, includeVariants: boolean) => {
+			navigateTo({
+				tab: "library",
+				filters: {
+					...DEFAULT_FILTER_STATE,
+					character: characterName,
+					includeCharacterVariants: includeVariants,
+				},
+				selectedWorkPath: null,
+			});
+		},
+		[navigateTo]
+	);
+
+	const handleSaveCharacter = useCallback(
+		async (fields: CharacterEditableFields, existingPath?: string) => {
+			await createOrUpdateCharacterNote(plugin.app, fields, plugin.settings, existingPath);
+			new Notice(t("characters.savedNotice", { name: fields.nome }));
+			setCharacters(indexVaultCharacters(plugin.app, plugin.settings));
+		},
+		[plugin, t]
+	);
+
+	const handleApplyGraphPreset = useCallback(
+		async (presetId: GraphPresetId) => {
+			await applyGraphViewPreset(plugin.app, presetId, plugin.settings);
+			new Notice(
+				t("graph.appliedNotice", {
+					preset:
+						presetId === "by-publisher"
+							? t("graph.preset.byPublisher")
+							: t("graph.preset.byWorkType"),
+				})
+			);
+		},
+		[plugin, t]
 	);
 
 	const handleQuickRate = useCallback(
@@ -781,6 +859,16 @@ const InkHubInner: React.FC<{
 		async (patches: PlannedWorkPatch[], noticeLabel?: string): Promise<number> => {
 			const byPath = new Map(works.map((w) => [w.filePath, w]));
 			const count = await applyWorkFieldPatches(plugin.app, byPath, patches);
+			const addedChars: string[] = [];
+			for (const p of patches) {
+				if (Array.isArray(p.after.personagens)) {
+					addedChars.push(...p.after.personagens);
+				}
+			}
+			if (addedChars.length > 0) {
+				await ensureCharacterNotesExist(plugin.app, addedChars, plugin.settings);
+				setCharacters(indexVaultCharacters(plugin.app, plugin.settings));
+			}
 			if (noticeLabel) {
 				new Notice(noticeLabel);
 			}
@@ -845,18 +933,28 @@ const InkHubInner: React.FC<{
 				<main className="ivh-main-content">
 					{activeTab === "library" ? (
 						<>
-							{filters.series || filters.collection ? (
+							{filters.series || filters.collection || filters.character ? (
 								<SeriesBanner
 									allWorks={works}
+									characters={characters}
 									seriesName={filters.series}
 									collectionName={filters.collection}
+									characterName={filters.character}
+									includeCharacterVariants={filters.includeCharacterVariants}
+									onToggleIncludeVariants={(next) =>
+										handleFiltersChange({ includeCharacterVariants: next })
+									}
 									seriesBanners={settings.seriesBanners}
 									resolveBannerUrl={handleResolveBannerUrl}
 									currentSort={filters.sort}
 									onSortByVolume={() => handleFiltersChange({ sort: "volume-asc" })}
 									onEditSeriesBanner={(name) => setEditingBannerSeries(name)}
 									onClear={() =>
-										handleFiltersChange({ series: null, collection: null })
+										handleFiltersChange({
+											series: null,
+											collection: null,
+											character: null,
+										})
 									}
 								/>
 							) : null}
@@ -895,12 +993,17 @@ const InkHubInner: React.FC<{
 					{activeTab === "series" ? (
 						<SeriesView
 							works={works}
+							characters={characters}
 							seriesBanners={settings.seriesBanners}
 							resolveBannerUrl={handleResolveBannerUrl}
 							onSelectWork={handleSelectWork}
 							onEditSeriesBanner={(name) => setEditingBannerSeries(name)}
 							onOpenSeriesInLibrary={handleFilterBySeries}
 							onOpenSagaInLibrary={handleFilterByCollection}
+							onOpenCharacterInLibrary={handleFilterByCharacter}
+							onSaveCharacter={handleSaveCharacter}
+							onOpenNote={handleOpenNote}
+							onApplyGraphPreset={handleApplyGraphPreset}
 						/>
 					) : null}
 
@@ -955,12 +1058,14 @@ const InkHubInner: React.FC<{
 					onOpenDigitalFile={handleOpenDigitalFile}
 					onRenderMarkdown={handleRenderMarkdown}
 					curatedLists={curatedLists}
+					knownCharacters={characters}
 					onToggleWorkInList={handleToggleWorkInList}
 					onQuickCreateListWithWork={handleQuickCreateListWithWork}
 					onOpenList={handleOpenListFromModal}
 					onFilterBySeries={handleFilterBySeries}
 					onFilterByCollection={handleFilterByCollection}
 					onFilterByCreator={handleFilterByCreator}
+					onFilterByCharacter={handleFilterByCharacter}
 				/>
 			) : null}
 
@@ -988,6 +1093,7 @@ const InkHubInner: React.FC<{
 			{isCreating ? (
 				<AddWorkModal
 					settings={settings}
+					knownCharacters={characters}
 					onClose={() => setIsCreating(false)}
 					onOpenSettings={() => plugin.openSettings("integrations")}
 					onUploadImage={handleUploadImage}

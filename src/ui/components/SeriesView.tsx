@@ -3,31 +3,51 @@ import { useI18n } from "../../i18n/react";
 import { WORK_TYPES } from "../../data/publishersAndTypes";
 import { buildSagaGroups, buildSeriesGroups, type VolumeSlot } from "../../data/seriesTracker";
 import { getSeriesBannerForName } from "../../data/seriesBanners";
-import type { SeriesBannerConfig, SeriesModeId, WorkRecord, WorkTypeId } from "../../types/work";
+import { buildCharacterGroups, parseCharacterVariantSyntax } from "../../data/characters";
+import { getGraphPresetDefinitions } from "../../data/graphPresets";
+import type {
+	CharacterEditableFields,
+	CharacterRecord,
+	GraphPresetId,
+	SeriesBannerConfig,
+	SeriesModeId,
+	WorkRecord,
+	WorkTypeId,
+} from "../../types/work";
 
 type SeriesFilterId = "all" | "gaps" | "reading" | "complete";
 type SeriesSortId = "volumes" | "gaps" | "readPct" | "title";
 
 interface SeriesViewProps {
 	works: WorkRecord[];
+	characters?: CharacterRecord[];
 	seriesBanners?: Record<string, SeriesBannerConfig>;
 	resolveBannerUrl?: (path: string) => string | null;
 	onSelectWork: (work: WorkRecord) => void;
 	onEditSeriesBanner?: (seriesName: string) => void;
 	onOpenSeriesInLibrary: (seriesName: string) => void;
 	onOpenSagaInLibrary: (sagaName: string) => void;
+	onOpenCharacterInLibrary?: (characterName: string, includeVariants: boolean) => void;
+	onSaveCharacter?: (fields: CharacterEditableFields, existingPath?: string) => Promise<void>;
+	onOpenNote?: (filePath: string) => void;
+	onApplyGraphPreset?: (presetId: GraphPresetId) => Promise<void>;
 }
 
 export const SeriesView: React.FC<SeriesViewProps> = ({
 	works,
+	characters = [],
 	seriesBanners,
 	resolveBannerUrl,
 	onSelectWork,
 	onEditSeriesBanner,
 	onOpenSeriesInLibrary,
 	onOpenSagaInLibrary,
+	onOpenCharacterInLibrary,
+	onSaveCharacter,
+	onOpenNote,
+	onApplyGraphPreset,
 }) => {
-	const { t, L, getWorkTypeLabel } = useI18n();
+	const { t, L, locale, getWorkTypeLabel } = useI18n();
 	const [mode, setMode] = useState<SeriesModeId>("series");
 	const [search, setSearch] = useState("");
 	const [workType, setWorkType] = useState<WorkTypeId>("all");
@@ -35,8 +55,29 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 	const [filter, setFilter] = useState<SeriesFilterId>("all");
 	const [sort, setSort] = useState<SeriesSortId>("volumes");
 
+	// Character creator / editor & Graph preset drawer states
+	const [showCharEditor, setShowCharEditor] = useState(false);
+	const [editingCharPath, setEditingCharPath] = useState<string | undefined>(undefined);
+	const [charName, setCharName] = useState("");
+	const [charIsVariant, setCharIsVariant] = useState(false);
+	const [charBase, setCharBase] = useState("");
+	const [charLine, setCharLine] = useState("");
+	const [charUniverse, setCharUniverse] = useState("");
+	const [charEarth, setCharEarth] = useState("");
+	const [charPublisher, setCharPublisher] = useState("");
+	const [charAffiliation, setCharAffiliation] = useState("");
+	const [charDesc, setCharDesc] = useState("");
+	const [savingChar, setSavingChar] = useState(false);
+	const [showGraphPresets, setShowGraphPresets] = useState(false);
+	const [applyingGraph, setApplyingGraph] = useState(false);
+
 	const seriesGroups = useMemo(() => buildSeriesGroups(works), [works]);
 	const sagaGroups = useMemo(() => buildSagaGroups(works), [works]);
+	const characterGroups = useMemo(
+		() => buildCharacterGroups(characters, works),
+		[characters, works]
+	);
+	const graphPresets = useMemo(() => getGraphPresetDefinitions(), []);
 
 	// Level 1 counts (Work Types) for current mode
 	const typeCounts = useMemo(() => {
@@ -54,7 +95,7 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 			for (const g of seriesGroups) {
 				counts[g.workTypeId] = (counts[g.workTypeId] ?? 0) + 1;
 			}
-		} else {
+		} else if (mode === "sagas") {
 			counts.all = sagaGroups.length;
 			for (const s of sagaGroups) {
 				const seen = new Set(s.works.map((w) => w.workTypeId));
@@ -62,9 +103,16 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 					counts[wt] = (counts[wt] ?? 0) + 1;
 				}
 			}
+		} else {
+			counts.all = characterGroups.length;
+			for (const c of characterGroups) {
+				for (const wt of c.workTypeIds) {
+					counts[wt] = (counts[wt] ?? 0) + 1;
+				}
+			}
 		}
 		return counts;
-	}, [mode, seriesGroups, sagaGroups]);
+	}, [mode, seriesGroups, sagaGroups, characterGroups]);
 
 	// Level 2 counts (Publishers / Imprints) scoped to selected Work Type
 	const publisherCounts = useMemo(() => {
@@ -76,10 +124,17 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 					map.set(pub, (map.get(pub) ?? 0) + 1);
 				}
 			}
-		} else {
+		} else if (mode === "sagas") {
 			for (const s of sagaGroups) {
 				if (workType !== "all" && !s.works.some((w) => w.workTypeId === workType)) continue;
 				for (const pub of s.publishers) {
+					map.set(pub, (map.get(pub) ?? 0) + 1);
+				}
+			}
+		} else {
+			for (const c of characterGroups) {
+				if (workType !== "all" && !c.workTypeIds.includes(workType)) continue;
+				for (const pub of c.publishers) {
 					map.set(pub, (map.get(pub) ?? 0) + 1);
 				}
 			}
@@ -87,7 +142,7 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 		return [...map.entries()]
 			.map(([name, count]) => ({ name, count }))
 			.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "pt-BR"));
-	}, [mode, seriesGroups, sagaGroups, workType]);
+	}, [mode, seriesGroups, sagaGroups, characterGroups, workType]);
 
 	const visibleTypes = useMemo(
 		() => WORK_TYPES.filter((wt) => wt.id === "all" || (typeCounts[wt.id] ?? 0) > 0),
@@ -166,6 +221,85 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 		[seriesGroups, workType, publisher]
 	);
 
+	const visibleCharacters = useMemo(() => {
+		const q = search.trim().toLowerCase();
+		return characterGroups.filter((c) => {
+			if (workType !== "all" && !c.workTypeIds.includes(workType)) return false;
+			if (publisher && !c.publishers.includes(publisher)) return false;
+			if (!q) return true;
+			return (
+				c.nome.toLowerCase().includes(q) ||
+				c.editora.toLowerCase().includes(q) ||
+				c.afiliacao.some((a) => a.toLowerCase().includes(q)) ||
+				c.variants.some(
+					(v) =>
+						v.nome.toLowerCase().includes(q) ||
+						v.linhaVariante.toLowerCase().includes(q) ||
+						v.universo.toLowerCase().includes(q) ||
+						v.terra.toLowerCase().includes(q)
+				)
+			);
+		});
+	}, [characterGroups, workType, publisher, search]);
+
+	const openNewCharacterForm = (presetBase?: string) => {
+		setEditingCharPath(undefined);
+		setCharName(presetBase ? `${presetBase} ()` : "");
+		setCharIsVariant(Boolean(presetBase));
+		setCharBase(presetBase ?? "");
+		setCharLine("");
+		setCharUniverse("");
+		setCharEarth("");
+		setCharPublisher("");
+		setCharAffiliation("");
+		setCharDesc("");
+		setShowCharEditor(true);
+	};
+
+	const openEditCharacterForm = (rec: CharacterRecord) => {
+		setEditingCharPath(rec.filePath);
+		setCharName(rec.nome);
+		setCharIsVariant(rec.variante);
+		setCharBase(rec.personagemBase);
+		setCharLine(rec.linhaVariante);
+		setCharUniverse(rec.universo);
+		setCharEarth(rec.terra);
+		setCharPublisher(rec.editora);
+		setCharAffiliation(rec.afiliacao.join(", "));
+		setCharDesc(rec.descricao);
+		setShowCharEditor(true);
+	};
+
+	const handleSubmitCharacter = async () => {
+		if (!onSaveCharacter || !charName.trim() || savingChar) return;
+		setSavingChar(true);
+		try {
+			const parsed = parseCharacterVariantSyntax(charName);
+			const isVar = charIsVariant || parsed.isVariant;
+			await onSaveCharacter(
+				{
+					nome: charName.trim(),
+					variante: isVar,
+					personagemBase: isVar ? charBase.trim() || parsed.baseName : "",
+					linhaVariante: isVar ? charLine.trim() || parsed.variantTag : "",
+					universo: charUniverse.trim(),
+					terra: charEarth.trim(),
+					editora: charPublisher.trim(),
+					afiliacao: charAffiliation
+						.split(",")
+						.map((s) => s.trim())
+						.filter(Boolean),
+					avatar: "",
+					descricao: charDesc.trim(),
+				},
+				editingCharPath
+			);
+			setShowCharEditor(false);
+		} finally {
+			setSavingChar(false);
+		}
+	};
+
 	const hasFilters = Boolean(search.trim() || workType !== "all" || publisher || filter !== "all");
 
 	return (
@@ -190,6 +324,15 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 					>
 						{t("series.mode.sagas")} ({sagaGroups.length})
 					</button>
+					<button
+						type="button"
+						role="tab"
+						aria-selected={mode === "characters"}
+						className={`ivh-seg-btn ${mode === "characters" ? "is-active" : ""}`}
+						onClick={() => setMode("characters")}
+					>
+						👤 {t("characters.modeTab")} ({characterGroups.length})
+					</button>
 				</div>
 
 				<input
@@ -199,10 +342,39 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 					placeholder={
 						mode === "series"
 							? L("Buscar série ou editora...", "Search series or publisher...")
-							: L("Buscar saga ou universo...", "Search saga or universe...")
+							: mode === "sagas"
+								? L("Buscar saga ou universo...", "Search saga or universe...")
+								: t("characters.searchPlaceholder")
 					}
 					onChange={(e) => setSearch(e.target.value)}
 				/>
+
+				{mode === "characters" ? (
+					<div className="ivh-series-controls">
+						{onApplyGraphPreset ? (
+							<button
+								type="button"
+								className={`ivh-btn ${showGraphPresets ? "is-active" : ""}`}
+								onClick={() => setShowGraphPresets((v) => !v)}
+							>
+								🕸️ {t("graph.presetsBtn")}
+							</button>
+						) : null}
+						{onSaveCharacter ? (
+							<button
+								type="button"
+								className="ivh-btn ivh-btn-primary"
+								onClick={() =>
+									showCharEditor
+										? setShowCharEditor(false)
+										: openNewCharacterForm()
+								}
+							>
+								+ {t("characters.newBtn")}
+							</button>
+						) : null}
+					</div>
+				) : null}
 
 				{mode === "series" ? (
 					<div className="ivh-series-controls">
@@ -460,7 +632,7 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 						})}
 					</div>
 				</>
-			) : (
+			) : mode === "sagas" ? (
 				<div className="ivh-saga-grid">
 					{visibleSagas.map((saga) => (
 						<article
@@ -529,6 +701,339 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 							</div>
 						</article>
 					))}
+				</div>
+			) : (
+				<div className="ivh-char-section">
+					{showGraphPresets && onApplyGraphPreset ? (
+						<div className="ivh-panel-box ivh-graph-preset-panel">
+							<div className="ivh-sc-card-head">
+								<h3>🕸️ {t("graph.presetsTitle")}</h3>
+								<span className="ivh-sc-muted">{t("graph.presetsDesc")}</span>
+							</div>
+							<div className="ivh-graph-presets-grid">
+								{(["by-publisher", "by-work-type"] as GraphPresetId[]).map((pid) => {
+									const def = graphPresets[pid];
+									return (
+										<div key={pid} className="ivh-graph-preset-card">
+											<div className="ivh-graph-preset-head">
+												<strong>
+													{pid === "by-publisher"
+														? t("graph.preset.byPublisher")
+														: t("graph.preset.byWorkType")}
+												</strong>
+												<button
+													type="button"
+													className="ivh-btn ivh-btn-primary ivh-btn-xs"
+													disabled={applyingGraph}
+													onClick={() => {
+														setApplyingGraph(true);
+														void onApplyGraphPreset(pid).finally(() =>
+															setApplyingGraph(false)
+														);
+													}}
+												>
+													✓ {t("graph.applyBtn")}
+												</button>
+											</div>
+											<div className="ivh-graph-swatches">
+												{def.swatches.map((sw) => (
+													<span key={sw.id} className="ivh-graph-swatch-pill">
+														<i style={{ background: sw.hex }} />
+														{locale === "pt-BR" ? sw.labelPt : sw.labelEn}
+													</span>
+												))}
+											</div>
+										</div>
+									);
+								})}
+							</div>
+						</div>
+					) : null}
+
+					{showCharEditor && onSaveCharacter ? (
+						<div className="ivh-panel-box ivh-list-meta-editor">
+							<div className="ivh-sc-card-head">
+								<h3>
+									{editingCharPath
+										? `✎ ${t("characters.editTitle")}`
+										: `+ ${t("characters.newBtn")}`}
+								</h3>
+								<button
+									type="button"
+									className="ivh-btn ivh-btn-xs"
+									onClick={() => setShowCharEditor(false)}
+								>
+									×
+								</button>
+							</div>
+							<div className="ivh-form-grid">
+								<label className="ivh-field ivh-span-2">
+									<span>{t("characters.field.name")}</span>
+									<input
+										type="text"
+										className="ivh-input"
+										autoFocus
+										placeholder={L(
+											"Ex.: Mulher-Maravilha ou Mulher-Maravilha (Absolute)",
+											"e.g., Wonder Woman or Wonder Woman (Absolute)"
+										)}
+										value={charName}
+										onChange={(e) => {
+											const val = e.target.value;
+											setCharName(val);
+											const parsed = parseCharacterVariantSyntax(val);
+											if (parsed.isVariant) {
+												setCharIsVariant(true);
+												if (!charBase) setCharBase(parsed.baseName);
+												if (!charLine) setCharLine(parsed.variantTag);
+											}
+										}}
+									/>
+								</label>
+								<label className="ivh-field">
+									<span>{t("characters.field.publisher")}</span>
+									<input
+										type="text"
+										className="ivh-input"
+										placeholder="DC, Marvel, Kodansha..."
+										value={charPublisher}
+										onChange={(e) => setCharPublisher(e.target.value)}
+									/>
+								</label>
+								<label className="ivh-field">
+									<span>{t("characters.field.affiliation")}</span>
+									<input
+										type="text"
+										className="ivh-input"
+										placeholder={L(
+											"Liga da Justiça, Amazonas (vírgula)",
+											"Justice League, Avengers (comma)"
+										)}
+										value={charAffiliation}
+										onChange={(e) => setCharAffiliation(e.target.value)}
+									/>
+								</label>
+								<div className="ivh-field ivh-span-2">
+									<label className="ivh-check-inline">
+										<input
+											type="checkbox"
+											checked={charIsVariant}
+											onChange={(e) => setCharIsVariant(e.target.checked)}
+										/>
+										<span>💠 {t("characters.field.isVariant")}</span>
+									</label>
+								</div>
+								{charIsVariant ? (
+									<>
+										<label className="ivh-field">
+											<span>{t("characters.field.baseName")}</span>
+											<input
+												type="text"
+												className="ivh-input"
+												placeholder="Mulher-Maravilha"
+												value={charBase}
+												onChange={(e) => setCharBase(e.target.value)}
+											/>
+										</label>
+										<label className="ivh-field">
+											<span>{t("characters.field.variantLine")}</span>
+											<input
+												type="text"
+												className="ivh-input"
+												placeholder="Absolute, Ultimate 2024, Miles Morales..."
+												value={charLine}
+												onChange={(e) => setCharLine(e.target.value)}
+											/>
+										</label>
+										<label className="ivh-field">
+											<span>{t("characters.field.universe")}</span>
+											<input
+												type="text"
+												className="ivh-input"
+												placeholder="Universo Absolute..."
+												value={charUniverse}
+												onChange={(e) => setCharUniverse(e.target.value)}
+											/>
+										</label>
+										<label className="ivh-field">
+											<span>{t("characters.field.earth")}</span>
+											<input
+												type="text"
+												className="ivh-input"
+												placeholder="Terra-6160, Terra-Alfa..."
+												value={charEarth}
+												onChange={(e) => setCharEarth(e.target.value)}
+											/>
+										</label>
+									</>
+								) : null}
+								<label className="ivh-field ivh-span-2">
+									<span>{t("characters.field.desc")}</span>
+									<input
+										type="text"
+										className="ivh-input"
+										placeholder={L(
+											"Resumo rápido do personagem ou variante...",
+											"Short summary of this character or variant..."
+										)}
+										value={charDesc}
+										onChange={(e) => setCharDesc(e.target.value)}
+									/>
+								</label>
+							</div>
+							<div className="ivh-list-meta-footer">
+								<span className="ivh-sc-muted">{t("characters.autoBaseHint")}</span>
+								<div className="ivh-list-detail-actions">
+									<button
+										type="button"
+										className="ivh-btn"
+										onClick={() => setShowCharEditor(false)}
+									>
+										{t("modal.cancel")}
+									</button>
+									<button
+										type="button"
+										className="ivh-btn ivh-btn-primary"
+										disabled={savingChar || !charName.trim()}
+										onClick={() => void handleSubmitCharacter()}
+									>
+										✓ {t("modal.save")}
+									</button>
+								</div>
+							</div>
+						</div>
+					) : null}
+
+					{visibleCharacters.length === 0 ? (
+						<div className="ivh-panel-box ivh-list-empty-box">
+							<p>{t("characters.emptyState")}</p>
+						</div>
+					) : (
+						<div className="ivh-char-grid">
+							{visibleCharacters.map((group) => (
+								<article key={group.key} className="ivh-panel-box ivh-char-card">
+									<div className="ivh-char-card-top">
+										{group.previewCoverUrl ? (
+											<img
+												src={group.previewCoverUrl}
+												alt={group.nome}
+												className="ivh-char-avatar"
+											/>
+										) : (
+											<div className="ivh-char-avatar ivh-cover-fallback">🌟</div>
+										)}
+										<div className="ivh-char-head-info">
+											<div className="ivh-char-title-row">
+												<h3>🌟 {group.nome}</h3>
+												{group.avgRating !== null ? (
+													<span className="ivh-star-pill">★ {group.avgRating}</span>
+												) : null}
+											</div>
+											<div className="ivh-sc-muted">
+												{group.editora ? `${group.editora} · ` : ""}
+												{group.totalWorks} {L("obra(s)", "work(s)")}
+												{group.variants.length > 0
+													? ` · ${group.variants.length} ${L("variante(s)", "variant(s)")}`
+													: ""}
+											</div>
+											{group.afiliacao.length > 0 ? (
+												<div className="ivh-char-aff-row">
+													{group.afiliacao.slice(0, 3).map((af) => (
+														<span key={af} className="ivh-neutral-pill">
+															{af}
+														</span>
+													))}
+												</div>
+											) : null}
+										</div>
+									</div>
+
+									{group.descricao ? (
+										<p className="ivh-char-desc">{group.descricao}</p>
+									) : null}
+
+									{group.variants.length > 0 ? (
+										<div className="ivh-char-variants-box">
+											<span className="ivh-char-variants-label">
+												💠 {t("characters.variantsLabel")}
+											</span>
+											<div className="ivh-char-variants-list">
+												{group.variants.map((v) => (
+													<div key={v.nome} className="ivh-char-variant-chip-wrap">
+														<button
+															type="button"
+															className="ivh-char-variant-chip"
+															onClick={() =>
+																onOpenCharacterInLibrary?.(v.nome, false)
+															}
+															title={
+																[v.universo, v.terra]
+																	.filter(Boolean)
+																	.join(" · ") || v.nome
+															}
+														>
+															<span>💠 {v.linhaVariante}</span>
+															<strong>{v.workCount}</strong>
+														</button>
+														{v.record && onSaveCharacter ? (
+															<button
+																type="button"
+																className="ivh-char-mini-edit"
+																title={t("characters.editTitle")}
+																onClick={() => openEditCharacterForm(v.record!)}
+															>
+																✎
+															</button>
+														) : null}
+													</div>
+												))}
+											</div>
+										</div>
+									) : null}
+
+									<div className="ivh-char-card-footer">
+										<div className="ivh-series-footer-actions">
+											{group.record && onSaveCharacter ? (
+												<button
+													type="button"
+													className="ivh-btn ivh-btn-xs"
+													onClick={() => openEditCharacterForm(group.record!)}
+												>
+													✎ {t("modal.edit")}
+												</button>
+											) : null}
+											{group.record && onOpenNote ? (
+												<button
+													type="button"
+													className="ivh-btn ivh-btn-xs"
+													onClick={() => onOpenNote(group.record!.filePath)}
+												>
+													📄
+												</button>
+											) : null}
+											{onSaveCharacter ? (
+												<button
+													type="button"
+													className="ivh-btn ivh-btn-xs"
+													onClick={() => openNewCharacterForm(group.nome)}
+												>
+													+ 💠 {t("characters.addVariantBtn")}
+												</button>
+											) : null}
+										</div>
+
+										<button
+											type="button"
+											className="ivh-btn ivh-btn-subtle ivh-btn-xs"
+											onClick={() => onOpenCharacterInLibrary?.(group.nome, true)}
+										>
+											{L("Ver obras", "View works")} ↗
+										</button>
+									</div>
+								</article>
+							))}
+						</div>
+					)}
 				</div>
 			)}
 		</div>

@@ -1,5 +1,6 @@
 import { App, TFile, normalizePath } from "obsidian";
 import type {
+	CharacterRecord,
 	CuratedListRecord,
 	InkVaultSettings,
 	SubscriptionRecord,
@@ -10,6 +11,7 @@ import { normalizeSubscriptionFromFrontmatter } from "./subscriptions";
 import { parseReadingLog } from "./readingLog";
 import { resolveWorkBanner } from "./seriesBanners";
 import { parseCuratedListMarkdown } from "./curatedLists";
+import { normalizeCharacterFromFrontmatter } from "./characters";
 import type { ReadingSessionInput } from "./showcase";
 
 function stripWikilink(raw: string): string {
@@ -239,5 +241,53 @@ export async function indexVaultCuratedLists(
 		return a.titulo.localeCompare(b.titulo, "pt-BR");
 	});
 
+	return records;
+}
+
+export function indexVaultCharacters(
+	app: App,
+	settings: InkVaultSettings
+): CharacterRecord[] {
+	const charsFolder = normalizePath(settings.charactersFolder || "Personagens");
+	const files = app.vault.getMarkdownFiles();
+	const records: CharacterRecord[] = [];
+	const resolveAsset = (raw: string, srcPath: string) => resolveVaultAssetUrl(app, raw, srcPath);
+
+	for (const file of files) {
+		const cache = app.metadataCache.getFileCache(file);
+		const fm = cache?.frontmatter as Record<string, unknown> | undefined;
+		const typeStr = typeof fm?.type === "string" ? fm.type.trim().toLowerCase() : "";
+		const inCharsFolder = charsFolder ? isInsideFolder(file.path, charsFolder) : false;
+
+		if (typeStr === "personagem" || typeStr === "character") {
+			records.push(
+				normalizeCharacterFromFrontmatter(
+					fm ?? {},
+					{
+						path: file.path,
+						basename: file.basename,
+						mtime: file.stat.mtime,
+						ctime: file.stat.ctime,
+					},
+					resolveAsset
+				)
+			);
+		} else if (inCharsFolder && !typeStr) {
+			records.push(
+				normalizeCharacterFromFrontmatter(
+					fm ?? {},
+					{
+						path: file.path,
+						basename: file.basename,
+						mtime: file.stat.mtime,
+						ctime: file.stat.ctime,
+					},
+					resolveAsset
+				)
+			);
+		}
+	}
+
+	records.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 	return records;
 }

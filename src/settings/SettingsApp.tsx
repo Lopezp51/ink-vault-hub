@@ -1,8 +1,11 @@
 import React, { useState } from "react";
+import { Notice } from "obsidian";
 import type InkVaultHubPlugin from "../main";
 import { getSystemLanguage, resolveLocale } from "../i18n";
 import { I18nProvider, useI18n } from "../i18n/react";
 import { countConfiguredIntegrations } from "../data/settingsHelpers";
+import { getGraphPresetDefinitions } from "../data/graphPresets";
+import { applyGraphViewPreset } from "../data/workWriter";
 import {
 	testAniListConnection,
 	testBrasilApiConnection,
@@ -14,6 +17,7 @@ import {
 } from "../providers/connectionTests";
 import type {
 	ConnectionTestResult,
+	GraphPresetId,
 	InkVaultSettings,
 	SettingsTabId,
 	SubfolderRule,
@@ -74,11 +78,18 @@ const SettingsInner: React.FC<{
 	updateSettings: (patch: Partial<InkVaultSettings>) => Promise<void>;
 	initialTab: SettingsTabId;
 }> = ({ plugin, settings, updateSettings, initialTab }) => {
-	const { t, L } = useI18n();
+	const { t, L, locale } = useI18n();
 	const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
 	const [testing, setTesting] = useState<Record<string, boolean>>({});
 	const [results, setResults] = useState<Record<string, ConnectionTestResult | null>>({});
 	const [savedFlash, setSavedFlash] = useState(false);
+	const [applyingGraph, setApplyingGraph] = useState(false);
+	const graphPresets = getGraphPresetDefinitions({
+		worksFolder: settings.worksFolder,
+		charactersFolder: settings.charactersFolder,
+		listsFolder: settings.listsFolder,
+		subscriptionsFolder: settings.subscriptionsFolder,
+	});
 
 	const patchAndSave = async (patch: Partial<InkVaultSettings>) => {
 		await updateSettings(patch);
@@ -223,6 +234,23 @@ const SettingsInner: React.FC<{
 				<div className="ivh-setting-item">
 					<div className="ivh-setting-info">
 						<div className="ivh-setting-name">
+							{t("settings.general.charactersFolder.label")}
+						</div>
+						<div className="ivh-setting-desc">
+							{t("settings.general.charactersFolder.desc")}
+						</div>
+					</div>
+					<input
+						type="text"
+						className="ivh-input ivh-input-sm"
+						value={settings.charactersFolder}
+						onChange={(e) => void patchAndSave({ charactersFolder: e.target.value })}
+					/>
+				</div>
+
+				<div className="ivh-setting-item">
+					<div className="ivh-setting-info">
+						<div className="ivh-setting-name">
 							{t("settings.general.coversFolder.label")}
 						</div>
 						<div className="ivh-setting-desc">
@@ -235,6 +263,54 @@ const SettingsInner: React.FC<{
 						value={settings.coversFolder}
 						onChange={(e) => void patchAndSave({ coversFolder: e.target.value })}
 					/>
+				</div>
+			</div>
+
+			<div className="ivh-card">
+				<h3 className="ivh-card-title">🕸️ {t("graph.presetsTitle")}</h3>
+				<p className="ivh-setting-desc" style={{ marginTop: 0 }}>
+					{t("graph.presetsDesc")}
+				</p>
+				<div className="ivh-graph-presets-grid">
+					{(["by-publisher", "by-work-type"] as GraphPresetId[]).map((pid) => {
+						const def = graphPresets[pid];
+						const label =
+							pid === "by-publisher"
+								? t("graph.preset.byPublisher")
+								: t("graph.preset.byWorkType");
+						return (
+							<div key={pid} className="ivh-graph-preset-card">
+								<div className="ivh-graph-preset-head">
+									<strong>{label}</strong>
+									<button
+										type="button"
+										className="ivh-btn ivh-btn-primary ivh-btn-xs"
+										disabled={applyingGraph}
+										onClick={() => {
+											setApplyingGraph(true);
+											void applyGraphViewPreset(plugin.app, pid, settings)
+												.then(() => {
+													new Notice(
+														t("graph.appliedNotice", { preset: label })
+													);
+												})
+												.finally(() => setApplyingGraph(false));
+										}}
+									>
+										✓ {t("graph.applyBtn")}
+									</button>
+								</div>
+								<div className="ivh-graph-swatches">
+									{def.swatches.map((sw) => (
+										<span key={sw.id} className="ivh-graph-swatch-pill">
+											<i style={{ background: sw.hex }} />
+											{locale === "pt-BR" ? sw.labelPt : sw.labelEn}
+										</span>
+									))}
+								</div>
+							</div>
+						);
+					})}
 				</div>
 			</div>
 

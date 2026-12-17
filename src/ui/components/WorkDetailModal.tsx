@@ -27,11 +27,14 @@ import type { SavedBannerItem } from "../../data/coverDownloader";
 import { detectDigitalFormat } from "../../data/digitalReader";
 import type { WorkNotebookData } from "../../data/workNotebook";
 import { findListsContainingWork, listContainsWork } from "../../data/curatedLists";
+import { parseCharacterVariantSyntax } from "../../data/characters";
 import { StarRating } from "./StarRating";
 import { WorkNotebookPanel } from "./WorkNotebookPanel";
 import { GalleryLightbox } from "./GalleryLightbox";
+import { CharacterChipsInput } from "./CharacterChipsInput";
 import type {
 	CanonicalWorkType,
+	CharacterRecord,
 	CuratedListMode,
 	CuratedListRecord,
 	HeroFitMode,
@@ -59,6 +62,7 @@ export function createEmptyWorkDraft(): WorkEditableFields {
 		totalVolumesSerie: null,
 		colecoes: [],
 		universo: "",
+		personagens: [],
 		autores: [],
 		roteiro: [],
 		arte: [],
@@ -238,6 +242,7 @@ interface WorkDetailModalProps {
 	onOpenDigitalFile?: (work: WorkRecord) => Promise<void>;
 	onRenderMarkdown?: (markdown: string, el: HTMLElement, sourcePath: string) => Promise<void>;
 	curatedLists?: CuratedListRecord[];
+	knownCharacters?: CharacterRecord[];
 	onToggleWorkInList?: (list: CuratedListRecord, work: WorkRecord) => Promise<void>;
 	onQuickCreateListWithWork?: (
 		title: string,
@@ -248,6 +253,7 @@ interface WorkDetailModalProps {
 	onFilterBySeries?: (series: string) => void;
 	onFilterByCollection?: (collection: string) => void;
 	onFilterByCreator?: (creator: string) => void;
+	onFilterByCharacter?: (characterName: string, includeVariants: boolean) => void;
 }
 
 export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
@@ -278,12 +284,14 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 	onOpenDigitalFile,
 	onRenderMarkdown,
 	curatedLists = [],
+	knownCharacters = [],
 	onToggleWorkInList,
 	onQuickCreateListWithWork,
 	onOpenList,
 	onFilterBySeries,
 	onFilterByCollection,
 	onFilterByCreator,
+	onFilterByCharacter,
 }) => {
 	const {
 		t,
@@ -1722,6 +1730,37 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 									</div>
 								) : null}
 
+								{work.personagens.length > 0 ? (
+									<div className="ivh-panel-box">
+										<div className="ivh-panel-kicker">
+											👤 {t("characters.sectionTitle")}
+										</div>
+										<div className="ivh-side-chips">
+											{work.personagens.map((charName) => {
+												const parsed = parseCharacterVariantSyntax(charName);
+												return (
+													<button
+														key={charName}
+														type="button"
+														className={`ivh-char-chip-btn ${
+															parsed.isVariant ? "is-variant" : "is-base"
+														}`}
+														onClick={() => {
+															if (onFilterByCharacter) {
+																onFilterByCharacter(charName, !parsed.isVariant);
+															} else {
+																onClose();
+															}
+														}}
+													>
+														{parsed.isVariant ? "💠" : "🌟"} {charName}
+													</button>
+												);
+											})}
+										</div>
+									</div>
+								) : null}
+
 								{work.autores.length > 0 ||
 								work.roteiro.length > 0 ||
 								work.arte.length > 0 ||
@@ -2184,6 +2223,17 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 													}
 												/>
 											</label>
+
+											<div className="ivh-form-field ivh-span-2">
+												<span>👤 {t("characters.field.workCharacters")}</span>
+												<CharacterChipsInput
+													value={draft.personagens}
+													knownCharacters={knownCharacters}
+													onChange={(personagens) =>
+														setDraft({ ...draft, personagens })
+													}
+												/>
+											</div>
 										</div>
 									</div>
 

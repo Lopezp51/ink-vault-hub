@@ -91,6 +91,7 @@ export function normalizeSettings(
 			DEFAULT_SETTINGS.subscriptionsFolder
 		),
 		listsFolder: cleanFolder(src.listsFolder, DEFAULT_SETTINGS.listsFolder),
+		charactersFolder: cleanFolder(src.charactersFolder, DEFAULT_SETTINGS.charactersFolder),
 		coversFolder: cleanFolder(src.coversFolder, DEFAULT_SETTINGS.coversFolder),
 		galleryFolder: cleanFolder(src.galleryFolder, DEFAULT_SETTINGS.galleryFolder),
 		indexAllTypeObra: cleanBool(src.indexAllTypeObra, DEFAULT_SETTINGS.indexAllTypeObra),

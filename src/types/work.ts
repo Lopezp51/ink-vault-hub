@@ -88,7 +88,28 @@ export type ShowcaseLensId =
 	| "tracking"
 	| "wishlist"
 	| "subscriptions";
-export type SeriesModeId = "series" | "sagas";
+export type SeriesModeId = "series" | "sagas" | "characters";
+export type GraphPresetId = "by-publisher" | "by-work-type";
+
+export interface CharacterEditableFields {
+	nome: string;
+	variante: boolean;
+	personagemBase: string; // Clean base character name (stored as "[[Base]]" in YAML)
+	linhaVariante: string; // e.g. "Absolute", "Ultimate 2024", "Miles Morales"
+	universo: string;
+	terra: string;
+	editora: string;
+	afiliacao: string[];
+	avatar: string;
+	descricao: string;
+}
+
+export interface CharacterRecord extends CharacterEditableFields {
+	filePath: string;
+	fileName: string;
+	mtime: number;
+	avatarUrl: string | null;
+}
 export type SubscriptionStatus = "Ativa" | "Concluída" | "Pausada" | "Cancelada";
 export type ViewMode = "grid" | "horizontal" | "list";
 export type GridSizingMode = "width" | "columns";
@@ -146,6 +167,7 @@ export interface WorkEditableFields {
 	totalVolumesSerie: number | null;
 	colecoes: string[];
 	universo: string;
+	personagens: string[];
 
 	autores: string[];
 	roteiro: string[];
@@ -230,6 +252,8 @@ export interface FilterState {
 	series: string | null;
 	collection: string | null;
 	creator: string | null;
+	character: string | null;
+	includeCharacterVariants: boolean;
 	genre: string | null;
 	mood: string | null;
 	onlyFavorites: boolean;
@@ -254,6 +278,8 @@ export const DEFAULT_FILTER_STATE: FilterState = {
 	series: null,
 	collection: null,
 	creator: null,
+	character: null,
+	includeCharacterVariants: true,
 	genre: null,
 	mood: null,
 	onlyFavorites: false,
@@ -279,6 +305,7 @@ export interface InkVaultSettings {
 	subfolderRule: SubfolderRule;
 	subscriptionsFolder: string;
 	listsFolder: string;
+	charactersFolder: string;
 	coversFolder: string;
 	galleryFolder: string;
 	indexAllTypeObra: boolean;
@@ -328,6 +355,7 @@ export const DEFAULT_SETTINGS: InkVaultSettings = {
 	subfolderRule: "type",
 	subscriptionsFolder: "Assinaturas",
 	listsFolder: "Listas",
+	charactersFolder: "Personagens",
 	coversFolder: "assets/covers",
 	galleryFolder: "assets/gallery",
 	indexAllTypeObra: true,
