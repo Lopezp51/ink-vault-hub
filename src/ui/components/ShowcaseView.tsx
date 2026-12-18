@@ -1288,26 +1288,48 @@ export const ShowcaseView: React.FC<ShowcaseViewProps> = ({
 				<div className="ivh-sc-sections">
 					{renderProgressWidgets(true)}
 
-					{/* Currently Reading 16:9 Capsules + TBR Picker */}
-					<div className="ivh-sc-dual-grid">
-						<div className="ivh-panel-box ivh-sc-card">
-							<div className="ivh-sc-card-head">
+					{/* Currently Reading — Full-width responsive multi-column capsule shelf */}
+					<div className="ivh-panel-box ivh-sc-card">
+						<div className="ivh-sc-card-head">
+							<div className="ivh-reading-head-title">
 								<h3>
 									📖 {L("Lendo Agora", "Currently Reading")} (
 									{logistics.currentlyReading.length})
 								</h3>
+								{logistics.currentlyReading.length > 0 ? (() => {
+									const activeCount = logistics.currentlyReading.filter(
+										(w) => w.paginaAtual > 0
+									).length;
+									const queuedCount = logistics.currentlyReading.length - activeCount;
+									return (
+										<span className="ivh-sc-muted ivh-reading-head-sub">
+											{activeCount > 0 && queuedCount > 0
+												? L(
+														`${activeCount} em andamento · ${queuedCount} na pilha atual`,
+														`${activeCount} in progress · ${queuedCount} in active pile`
+													)
+												: activeCount > 0
+													? L(`${activeCount} em andamento`, `${activeCount} in progress`)
+													: L(`${queuedCount} na pilha atual`, `${queuedCount} in active pile`)}
+										</span>
+									);
+								})() : null}
 							</div>
-							{logistics.currentlyReading.length === 0 ? (
-								<p className="ivh-sc-muted">
-									{L("Nenhuma obra em andamento no momento.", "Nothing being read right now.")}
-								</p>
-							) : (
-								<div className="ivh-reading-capsules">
-									{logistics.currentlyReading.map((w) => (
+						</div>
+						{logistics.currentlyReading.length === 0 ? (
+							<p className="ivh-sc-muted">
+								{L("Nenhuma obra em andamento no momento.", "Nothing being read right now.")}
+							</p>
+						) : (
+							<div className="ivh-reading-capsules">
+								{logistics.currentlyReading.map((w) => {
+									const hasStarted = w.paginaAtual > 0;
+									return (
 										<button
 											key={w.filePath}
 											type="button"
-											className="ivh-capsule"
+											className={`ivh-capsule ${hasStarted ? "is-in-progress" : "is-queued"}`}
+											title={w.titulo}
 											onClick={() => onSelectWork(w)}
 										>
 											{w.coverUrl ? (
@@ -1316,15 +1338,21 @@ export const ShowcaseView: React.FC<ShowcaseViewProps> = ({
 											<div className="ivh-capsule-scrim" />
 											{w.coverUrl ? (
 												<img src={w.coverUrl} alt="" className="ivh-capsule-poster" />
-											) : null}
+											) : (
+												<div className="ivh-capsule-poster ivh-cover-fallback">
+													{w.titulo.slice(0, 2).toUpperCase()}
+												</div>
+											)}
 											<div className="ivh-capsule-info">
 												<strong>{w.titulo}</strong>
 												<span>
-													{w.paginas
+													{hasStarted && w.paginas
 														? `${w.paginaAtual} / ${w.paginas} págs · ${w.readProgressPct}%`
-														: w.allPublishers.join(" · ")}
+														: w.paginas
+															? `${L("Na pilha", "In pile")} · ${w.paginas} págs`
+															: w.allPublishers.join(" · ") || L("Na pilha", "In pile")}
 												</span>
-												{w.paginas ? (
+												{hasStarted && w.paginas ? (
 													<div className="ivh-kpi-bar">
 														<div
 															className="ivh-kpi-bar-fill"
@@ -1334,82 +1362,83 @@ export const ShowcaseView: React.FC<ShowcaseViewProps> = ({
 												) : null}
 											</div>
 										</button>
-									))}
-								</div>
-							)}
+									);
+								})}
+							</div>
+						)}
+					</div>
+
+					{/* Reading Queue TBR + Random Picker (Full-width balanced strip) */}
+					<div className="ivh-panel-box ivh-sc-card">
+						<div className="ivh-sc-card-head">
+							<h3>
+								📚 {L("Fila de Leitura (Na Estante)", "Reading Queue (Owned)")} (
+								{logistics.readingQueue.length})
+							</h3>
+							<div className="ivh-sc-head-actions">
+								<button
+									type="button"
+									className="ivh-btn ivh-btn-primary"
+									disabled={logistics.readingQueue.length === 0}
+									onClick={handlePickRandom}
+								>
+									🎲 {L("Sortear", "Pick random")}
+								</button>
+								<button
+									type="button"
+									className="ivh-btn ivh-btn-subtle"
+									onClick={() => onLensChange("queue")}
+								>
+									{L("Ver fila", "See all")}
+								</button>
+							</div>
 						</div>
 
-						{/* Reading Queue TBR + Random Picker */}
-						<div className="ivh-panel-box ivh-sc-card">
-							<div className="ivh-sc-card-head">
-								<h3>
-									📚 {L("Fila de Leitura (Na Estante)", "Reading Queue (Owned)")} (
-									{logistics.readingQueue.length})
-								</h3>
-								<div className="ivh-sc-head-actions">
-									<button
-										type="button"
-										className="ivh-btn ivh-btn-primary"
-										disabled={logistics.readingQueue.length === 0}
-										onClick={handlePickRandom}
-									>
-										🎲 {L("Sortear", "Pick random")}
-									</button>
-									<button
-										type="button"
-										className="ivh-btn ivh-btn-subtle"
-										onClick={() => onLensChange("queue")}
-									>
-										{L("Ver fila", "See all")}
-									</button>
+						{pickedTbr ? (
+							<div className="ivh-tbr-spotlight">
+								{pickedTbr.coverUrl ? (
+									<img src={pickedTbr.coverUrl} alt="" />
+								) : null}
+								<div>
+									<span className="ivh-panel-kicker">
+										🎲 {L("PRÓXIMA LEITURA SORTEADA", "RANDOM PICK")}
+									</span>
+									<strong>{pickedTbr.titulo}</strong>
+									<span className="ivh-sc-muted">
+										{[
+											...pickedTbr.allPublishers.slice(0, 2),
+											pickedTbr.paginas ? `${pickedTbr.paginas}p` : "",
+										]
+											.filter(Boolean)
+											.join(" · ")}
+									</span>
 								</div>
+								<button
+									type="button"
+									className="ivh-btn ivh-btn-primary"
+									onClick={() => onSelectWork(pickedTbr)}
+								>
+									{L("Abrir", "Open")}
+								</button>
 							</div>
+						) : null}
 
-							{pickedTbr ? (
-								<div className="ivh-tbr-spotlight">
-									{pickedTbr.coverUrl ? (
-										<img src={pickedTbr.coverUrl} alt="" />
-									) : null}
+						<div className="ivh-mini-cover-row">
+							{logistics.readingQueue.slice(0, 10).map((w) => (
+								<button
+									key={w.filePath}
+									type="button"
+									className="ivh-mini-work-pill"
+									title={w.titulo}
+									onClick={() => onSelectWork(w)}
+								>
+									{w.coverUrl ? <img src={w.coverUrl} alt="" /> : null}
 									<div>
-										<span className="ivh-panel-kicker">
-											🎲 {L("PRÓXIMA LEITURA SORTEADA", "RANDOM PICK")}
-										</span>
-										<strong>{pickedTbr.titulo}</strong>
-										<span className="ivh-sc-muted">
-											{[
-												...pickedTbr.allPublishers.slice(0, 2),
-												pickedTbr.paginas ? `${pickedTbr.paginas}p` : "",
-											]
-												.filter(Boolean)
-												.join(" · ")}
-										</span>
+										<strong>{w.titulo}</strong>
+										<span>{w.paginas ? `${w.paginas}p` : w.formato}</span>
 									</div>
-									<button
-										type="button"
-										className="ivh-btn ivh-btn-primary"
-										onClick={() => onSelectWork(pickedTbr)}
-									>
-										{L("Abrir", "Open")}
-									</button>
-								</div>
-							) : null}
-
-							<div className="ivh-mini-cover-row">
-								{logistics.readingQueue.slice(0, 6).map((w) => (
-									<button
-										key={w.filePath}
-										type="button"
-										className="ivh-mini-work-pill"
-										onClick={() => onSelectWork(w)}
-									>
-										{w.coverUrl ? <img src={w.coverUrl} alt="" /> : null}
-										<div>
-											<strong>{w.titulo}</strong>
-											<span>{w.paginas ? `${w.paginas}p` : w.formato}</span>
-										</div>
-									</button>
-								))}
-							</div>
+								</button>
+							))}
 						</div>
 					</div>
 
