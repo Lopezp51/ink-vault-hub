@@ -36,10 +36,9 @@
 - [x] **Fase 5B — Personagens, Variantes & Motor de Conexões/Cores do Graph View:**
   - Notas de `Personagens/*.md` (`type: personagem`) no modelo **Personagem Base (continuidade principal) + Variantes Marcantes** (`Mulher-Maravilha` ← `Mulher-Maravilha (Absolute)`), auto-criação inteligente Base+Variante via `[[wikilinks]]`, 3º modo `[Personagens]` na aba Séries, chips clicáveis no Modal Studio e adição em lote na Triagem
   - 2 presets 1-clique para `.obsidian/graph.json` (**Por Editora/Selo** e **Por Tipo de Obra**) via aba Personagens, Configurações e `Ctrl+P`
-- [ ] **Fase 6 — Analytics v2, Metas, DNA de Criadores, Reading Wrapped & Assinaturas/Rastreio:**
-  - `StatsPanel.tsx` (4 abas: Metas, Financeiro/Custo por página/Pilha da Vergonha, Saúde TBR, Criadores & DNA)
-  - `AnnualWrappedModal.tsx` (*Reading Wrapped* anual/geral + exportação `.md`)
-  - `SubscriptionsTrackingModal.tsx` (Assinaturas `Assinaturas/*.md` + Pré-Vendas/Em Trânsito com botão 1 clique *Chegou!*)
+- [x] **Fase 6 — Analytics v2, DNA de Criadores & Reading Wrapped:**
+  - `StatsPanel.tsx` (4 abas clicáveis filtrando a Biblioteca: Visão Geral, Financeiro/Economia/Custo por página/Pilha da Vergonha, Saúde da Fila TBR em 3 faixas de páginas + Vitórias Rápidas + Curva de Notas, Criadores & DNA)
+  - `AnnualWrappedModal.tsx` (*Reading Wrapped* anual/geral estilo Steam Replay com seletor `< Ano >` + `Todos`, pódio Top 5, timeline mensal, criadores, recordes e exportação `.md` em `Retrospectivas/`)
 - [ ] **Fase 6B — Capas Variantes (*Variant Covers*):**
   - Seção/gerenciador de **Capas Variantes** por obra (upload, arrastar ou `Ctrl+V` salvo fora do Git em `assets/`, com rótulo/artista da capa ex.: *Capa B — Peach Momoko*, *1:25 Incentive*, *Capa Exclusiva CCXP*)
   - Permitir **alternar qual capa fica ativa** no pôster da Biblioteca/Modal Studio ou visualizar todas em carrossel/Lightbox, além de sinalizar edições que são *Capa Variante* na coleção
