@@ -36,6 +36,7 @@ import {
 	stripCharacterLink,
 } from "./characters";
 import { mergeGraphConfigWithPreset } from "./graphPresets";
+import { buildReadingWrappedMarkdown, type ReadingWrappedReport } from "./annualWrapped";
 import type { PlannedWorkPatch } from "./quickTriage";
 
 function sanitizeFileName(name: string): string {
@@ -814,4 +815,31 @@ export async function applyGraphViewPreset(
 	});
 
 	await app.vault.adapter.write(graphPath, `${JSON.stringify(nextConfig, null, 2)}\n`);
+}
+
+export async function exportReadingWrappedNote(
+	app: App,
+	report: ReadingWrappedReport,
+	formatCurrency: (val: number | null) => string,
+	locale: ResolvedLocale = "pt-BR"
+): Promise<TFile> {
+	const folder = normalizePath("Retrospectivas");
+	await ensureFolderExists(app, folder);
+
+	const suffix =
+		report.scope === "all"
+			? locale === "pt-BR"
+				? "Geral"
+				: "All Time"
+			: String(report.scope);
+	const fileName = sanitizeFileName(`Reading Wrapped ${suffix}`) || "Reading Wrapped";
+	const targetPath = normalizePath(`${folder}/${fileName}.md`);
+	const md = buildReadingWrappedMarkdown(report, formatCurrency, locale);
+
+	const existing = app.vault.getAbstractFileByPath(targetPath);
+	if (existing instanceof TFile) {
+		await app.vault.modify(existing, md);
+		return existing;
+	}
+	return app.vault.create(targetPath, md);
 }

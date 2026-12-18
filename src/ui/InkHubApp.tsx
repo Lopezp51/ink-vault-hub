@@ -43,6 +43,7 @@ import {
 	deleteWorkQuote,
 	deleteWorkReadingLogEntry,
 	ensureCharacterNotesExist,
+	exportReadingWrappedNote,
 	markWorkAsArrived,
 	openDigitalWorkFile,
 	readWorkNotebook,
@@ -71,7 +72,9 @@ import {
 	type ViewMode,
 	type WorkEditableFields,
 	type WorkRecord,
+	type WorkTypeId,
 } from "../types/work";
+import type { ReadingWrappedReport } from "../data/annualWrapped";
 import {
 	downloadCoverToVault,
 	listSavedBannersInVault,
@@ -88,13 +91,15 @@ import { SeriesBanner } from "./components/SeriesBanner";
 import { SeriesBannerModal } from "./components/SeriesBannerModal";
 import { CuratedListsView } from "./components/CuratedListsView";
 import { QuickTriageModal } from "./components/QuickTriageModal";
+import { StatsPanel } from "./components/StatsPanel";
+import { AnnualWrappedModal } from "./components/AnnualWrappedModal";
 
 const InkHubInner: React.FC<{
 	plugin: InkVaultHubPlugin;
 	leaf: WorkspaceLeaf;
 	settings: InkVaultSettings;
 }> = ({ plugin, leaf, settings }) => {
-	const { t, L, locale } = useI18n();
+	const { t, L, locale, formatCurrency } = useI18n();
 	const [works, setWorks] = useState<WorkRecord[]>(() =>
 		indexVaultWorks(plugin.app, settings)
 	);
@@ -116,6 +121,8 @@ const InkHubInner: React.FC<{
 	const [selectedWorkPath, setSelectedWorkPath] = useState<string | null>(null);
 	const [isCreating, setIsCreating] = useState(false);
 	const [isTriageOpen, setIsTriageOpen] = useState(false);
+	const [isStatsOpen, setIsStatsOpen] = useState(false);
+	const [isWrappedOpen, setIsWrappedOpen] = useState(false);
 	const [editingBannerSeries, setEditingBannerSeries] = useState<string | null>(null);
 	const [navHistory, setNavHistory] = useState<HubNavHistory>(() => createEmptyHistory());
 
@@ -245,13 +252,34 @@ const InkHubInner: React.FC<{
 		};
 	}, [plugin, leaf, handleGoBack, handleGoForward]);
 
-	// Listen for Obsidian command palette trigger to open Quick Triage
+	// Listen for Obsidian command palette triggers (Triage, Analytics, Wrapped)
 	useEffect(() => {
-		return plugin.onOpenTriage(() => {
+		const offTriage = plugin.onOpenTriage(() => {
 			setSelectedWorkPath(null);
 			setIsCreating(false);
+			setIsStatsOpen(false);
+			setIsWrappedOpen(false);
 			setIsTriageOpen(true);
 		});
+		const offAnalytics = plugin.onOpenAnalytics(() => {
+			setSelectedWorkPath(null);
+			setIsCreating(false);
+			setIsTriageOpen(false);
+			setIsWrappedOpen(false);
+			setIsStatsOpen(true);
+		});
+		const offWrapped = plugin.onOpenWrapped(() => {
+			setSelectedWorkPath(null);
+			setIsCreating(false);
+			setIsTriageOpen(false);
+			setIsStatsOpen(false);
+			setIsWrappedOpen(true);
+		});
+		return () => {
+			offTriage();
+			offAnalytics();
+			offWrapped();
+		};
 	}, [plugin]);
 
 	// Re-index reactively on vault / metadataCache changes (debounced)
@@ -709,6 +737,72 @@ const InkHubInner: React.FC<{
 		[navigateTo]
 	);
 
+	const handleFilterByWorkType = useCallback(
+		(workType: WorkTypeId) => {
+			navigateTo({
+				tab: "library",
+				filters: { ...DEFAULT_FILTER_STATE, workType },
+				selectedWorkPath: null,
+			});
+		},
+		[navigateTo]
+	);
+
+	const handleFilterByPublisher = useCallback(
+		(publisher: string) => {
+			navigateTo({
+				tab: "library",
+				filters: { ...DEFAULT_FILTER_STATE, publisher },
+				selectedWorkPath: null,
+			});
+		},
+		[navigateTo]
+	);
+
+	const handleFilterByGenre = useCallback(
+		(genre: string) => {
+			navigateTo({
+				tab: "library",
+				filters: { ...DEFAULT_FILTER_STATE, genre },
+				selectedWorkPath: null,
+			});
+		},
+		[navigateTo]
+	);
+
+	const handleFilterByMood = useCallback(
+		(mood: string) => {
+			navigateTo({
+				tab: "library",
+				filters: { ...DEFAULT_FILTER_STATE, mood },
+				selectedWorkPath: null,
+			});
+		},
+		[navigateTo]
+	);
+
+	const handleFilterShamePile = useCallback(() => {
+		navigateTo({
+			tab: "library",
+			filters: { ...DEFAULT_FILTER_STATE, onlyUnreadOwned: true, sort: "paid-desc" },
+			selectedWorkPath: null,
+		});
+	}, [navigateTo]);
+
+	const handleExportWrapped = useCallback(
+		async (report: ReadingWrappedReport) => {
+			const file = await exportReadingWrappedNote(
+				plugin.app,
+				report,
+				(val) => (val !== null ? formatCurrency(val) : "—"),
+				locale
+			);
+			new Notice(t("wrapped.exportedNotice", { path: file.path }));
+			await plugin.app.workspace.getLeaf("tab").openFile(file);
+		},
+		[plugin, formatCurrency, locale, t]
+	);
+
 	const handleSaveCharacter = useCallback(
 		async (fields: CharacterEditableFields, existingPath?: string) => {
 			await createOrUpdateCharacterNote(plugin.app, fields, plugin.settings, existingPath);
@@ -878,7 +972,9 @@ const InkHubInner: React.FC<{
 		[plugin, works]
 	);
 
-	const modalOpen = Boolean(selectedWork || isCreating || editingBannerSeries || isTriageOpen);
+	const modalOpen = Boolean(
+		selectedWork || isCreating || editingBannerSeries || isTriageOpen || isStatsOpen || isWrappedOpen
+	);
 
 	const rootStyle = useMemo(
 		() =>
@@ -921,7 +1017,23 @@ const InkHubInner: React.FC<{
 					onOpenTriage={() => {
 						setSelectedWorkPath(null);
 						setIsCreating(false);
+						setIsStatsOpen(false);
+						setIsWrappedOpen(false);
 						setIsTriageOpen(true);
+					}}
+					onOpenStats={() => {
+						setSelectedWorkPath(null);
+						setIsCreating(false);
+						setIsTriageOpen(false);
+						setIsWrappedOpen(false);
+						setIsStatsOpen(true);
+					}}
+					onOpenWrapped={() => {
+						setSelectedWorkPath(null);
+						setIsCreating(false);
+						setIsTriageOpen(false);
+						setIsStatsOpen(false);
+						setIsWrappedOpen(true);
 					}}
 					onNewWork={() => {
 						setSelectedWorkPath(null);
@@ -1108,6 +1220,31 @@ const InkHubInner: React.FC<{
 					onApplyPatches={handleApplyTriagePatches}
 					onOpenWork={handleSelectWork}
 					onClose={() => setIsTriageOpen(false)}
+				/>
+			) : null}
+
+			{isStatsOpen ? (
+				<StatsPanel
+					works={works}
+					onSelectWork={handleSelectWork}
+					onFilterByWorkType={handleFilterByWorkType}
+					onFilterByPublisher={handleFilterByPublisher}
+					onFilterByCreator={handleFilterByCreator}
+					onFilterByGenre={handleFilterByGenre}
+					onFilterByMood={handleFilterByMood}
+					onFilterShamePile={handleFilterShamePile}
+					onOpenWrapped={() => setIsWrappedOpen(true)}
+					onClose={() => setIsStatsOpen(false)}
+				/>
+			) : null}
+
+			{isWrappedOpen ? (
+				<AnnualWrappedModal
+					works={works}
+					sessionsByWork={sessionsByWork}
+					onSelectWork={handleSelectWork}
+					onExportMarkdown={handleExportWrapped}
+					onClose={() => setIsWrappedOpen(false)}
 				/>
 			) : null}
 		</div>

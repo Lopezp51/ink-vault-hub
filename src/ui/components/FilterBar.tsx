@@ -37,6 +37,8 @@ interface FilterBarProps {
 	hideEmptyByDefault: boolean;
 	unreviewedCount?: number;
 	onOpenTriage?: () => void;
+	onOpenStats?: () => void;
+	onOpenWrapped?: () => void;
 	onNewWork: () => void;
 	onOpenSettings: () => void;
 }
@@ -60,6 +62,8 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 	hideEmptyByDefault,
 	unreviewedCount = 0,
 	onOpenTriage,
+	onOpenStats,
+	onOpenWrapped,
 	onNewWork,
 	onOpenSettings,
 }) => {
@@ -226,6 +230,26 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 						</>
 					) : null}
 
+					{onOpenStats ? (
+						<button
+							type="button"
+							className="ivh-btn ivh-btn-subtle"
+							onClick={onOpenStats}
+							title={t("analytics.toolbarTooltip")}
+						>
+							📊 {t("analytics.toolbarBtn")}
+						</button>
+					) : null}
+					{onOpenWrapped ? (
+						<button
+							type="button"
+							className="ivh-btn ivh-btn-subtle"
+							onClick={onOpenWrapped}
+							title={t("wrapped.toolbarTooltip")}
+						>
+							✨ {t("wrapped.toolbarBtn")}
+						</button>
+					) : null}
 					<button type="button" className="ivh-btn ivh-btn-primary" onClick={onNewWork}>
 						+ {t("hub.newWork")}
 					</button>
