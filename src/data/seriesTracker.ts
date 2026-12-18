@@ -34,6 +34,15 @@ export interface SeriesGroup {
 	hasGaps: boolean;
 	isCompleteRead: boolean;
 	isCompleteOwned: boolean;
+	isSingleWork: boolean;
+	isHidden: boolean;
+}
+
+export interface BuildSeriesOptions {
+	includeWishlistOnly?: boolean;
+	includeSingleWorks?: boolean;
+	hiddenSeriesKeys?: ReadonlySet<string> | ReadonlyArray<string>;
+	includeHidden?: boolean;
 }
 
 export interface SagaGroup {
@@ -50,12 +59,20 @@ export interface SagaGroup {
 	publishers: string[];
 }
 
-function normKey(s: string): string {
+export function normalizeSeriesKey(s: string): string {
 	return s
 		.normalize("NFD")
 		.replace(/[\u0300-\u036f]/g, "")
+		.replace(/[–—−]/g, "-")
+		.replace(/[∣｜]/g, "|")
+		.replace(/\s*-\s*/g, " - ")
+		.replace(/\s+/g, " ")
 		.toLowerCase()
 		.trim();
+}
+
+function normKey(s: string): string {
+	return normalizeSeriesKey(s);
 }
 
 /**
@@ -112,27 +129,60 @@ function isFollowedWork(w: WorkRecord): boolean {
 	return w.posse !== "Wishlist" || w.statusLeitura !== "Não Iniciado";
 }
 
+function pickCanonicalSeriesName(nameCounts: Map<string, number>): string {
+	let bestName = "";
+	let bestCount = -1;
+	for (const [candidate, count] of nameCounts.entries()) {
+		if (
+			count > bestCount ||
+			(count === bestCount && candidate.length > bestName.length)
+		) {
+			bestName = candidate;
+			bestCount = count;
+		}
+	}
+	return bestName;
+}
+
 export function buildSeriesGroups(
 	works: WorkRecord[],
-	options: { includeWishlistOnly?: boolean } = {}
+	options: BuildSeriesOptions = {}
 ): SeriesGroup[] {
 	const includeWishlistOnly = options.includeWishlistOnly ?? false;
-	const map = new Map<string, { name: string; list: WorkRecord[] }>();
+	const includeSingleWorks = options.includeSingleWorks ?? false;
+	const includeHidden = options.includeHidden ?? false;
+	const hiddenSet = new Set<string>();
+	if (options.hiddenSeriesKeys) {
+		for (const rawKey of options.hiddenSeriesKeys) {
+			const norm = normalizeSeriesKey(rawKey);
+			if (norm) hiddenSet.add(norm);
+		}
+	}
+
+	const map = new Map<string, { nameCounts: Map<string, number>; list: WorkRecord[] }>();
 
 	for (const w of works) {
 		const name = w.serie.trim();
 		if (!name) continue;
-		const key = normKey(name);
-		const cur = map.get(key) ?? { name, list: [] };
+		const key = normalizeSeriesKey(name);
+		if (!key) continue;
+		const cur = map.get(key) ?? { nameCounts: new Map<string, number>(), list: [] };
+		cur.nameCounts.set(name, (cur.nameCounts.get(name) ?? 0) + 1);
 		cur.list.push(w);
 		map.set(key, cur);
 	}
 
 	const groups: SeriesGroup[] = [];
-	for (const [key, { name, list }] of map.entries()) {
+	for (const [key, { nameCounts, list }] of map.entries()) {
 		if (!includeWishlistOnly && !list.some(isFollowedWork)) {
 			continue;
 		}
+		const name = pickCanonicalSeriesName(nameCounts);
+		const isHidden = hiddenSet.has(key);
+		if (isHidden && !includeHidden) {
+			continue;
+		}
+
 		const sortedWorks = [...list].sort((a, b) => {
 			const vA = a.volumeNumber ?? 999999;
 			const vB = b.volumeNumber ?? 999999;
@@ -161,6 +211,11 @@ export function buildSeriesGroups(
 					slotMap.set(v, { status: st, work: w, coveredByRange: isRange });
 				}
 			}
+		}
+
+		const isSingleWork = sortedWorks.length < 2 && declaredTotal <= 1;
+		if (isSingleWork && !includeSingleWorks) {
+			continue;
 		}
 
 		const upperBound = Math.min(200, Math.max(declaredTotal, maxVol));
@@ -237,6 +292,8 @@ export function buildSeriesGroups(
 			hasGaps: missingVolumes.length > 0,
 			isCompleteRead: totalKnownVolumes > 0 && readCount >= totalKnownVolumes,
 			isCompleteOwned: totalKnownVolumes > 0 && ownedCount >= totalKnownVolumes,
+			isSingleWork,
+			isHidden,
 		});
 	}
 

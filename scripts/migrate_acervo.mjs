@@ -164,14 +164,27 @@ function cleanDate(v) {
 	return "";
 }
 
-function inferSeriesAndVolume(title, colecoes) {
+function inferSeriesAndVolume(title) {
 	const clean = title.trim();
+	if (/^(?:DC de Bolso|Marvel de Bolso|Grandes Heróis DC Os Novos 52)\b|-\s*Fac-Símile\b/i.test(clean)) {
+		return { serie: "", volume: "" };
+	}
+	const energon = clean.match(/^Universo Energon\s+(\d+)\s*[|∣｜]/i);
+	if (energon) {
+		return { serie: "Universo Energon", volume: String(Number(energon[1])) };
+	}
+	const stripped = clean
+		.replace(/\s*-\s*Capa Variante(?:\s+\d+)?$/i, "")
+		.replace(/\s*\((?:Capa Exclusiva[^)]*|Tarot|JBC|de\s+\d+)\)\s*$/i, "")
+		.replace(/\bVol\s+\.(\d+)/i, "Vol. $1")
+		.trim();
 	const patterns = [
 		/^(.*?)\s*[-–—:]?\s*(?:vol\.?|volume|v\.?|edição|ed\.?|#)\s*(\d+(?:\s*[-–]\s*\d+)?)\s*$/i,
+		/^(.*?)\s+Vol\.?\s*(\d+)\s*[-–—]\s+.+$/i,
 		/^(.*?)\s+(\d{1,3}(?:\s*[-–]\s*\d{1,3})?)\s*$/,
 	];
 	for (const re of patterns) {
-		const m = clean.match(re);
+		const m = stripped.match(re);
 		if (m && m[1].trim().length >= 2) {
 			return {
 				serie: m[1].replace(/[-–—:\s]+$/, "").trim(),
@@ -179,7 +192,6 @@ function inferSeriesAndVolume(title, colecoes) {
 			};
 		}
 	}
-	if (colecoes.length === 1) return { serie: colecoes[0], volume: "" };
 	return { serie: "", volume: "" };
 }
 

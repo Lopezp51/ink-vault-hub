@@ -8110,3 +8110,14 @@ button.ivh-accent-dot.is-active {
 	color: var(--text-normal);
 	flex-shrink: 0;
 }
+
+/* Series single-work / hidden toggle chips */
+button.ivh-chip-dashed {
+	border-style: dashed !important;
+	opacity: 0.88;
+}
+
+button.ivh-chip-dashed.is-active {
+	border-style: solid !important;
+	opacity: 1;
+}

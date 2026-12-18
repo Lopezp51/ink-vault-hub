@@ -128,3 +128,59 @@ test("buildSeriesGroups hides wishlist-only series but includes upcoming wishlis
 	const allIncludingWishlist = tracker.buildSeriesGroups(works, { includeWishlistOnly: true });
 	assert.equal(allIncludingWishlist.length, 2);
 });
+
+test("buildSeriesGroups unifies hyphen/en-dash variants, hides single-work series by default, and respects hiddenSeriesKeys", () => {
+	const works = [
+		// Jojo Part 7 with mixed hyphen vs en-dash
+		makeWork(
+			{ titulo: "Jojo Vol. 1", serie: "Jojo's Bizarre Adventure - Parte 7 - Steel Ball Run", volume: "1", posse: "Na Estante", status_leitura: "Lido" },
+			"j1"
+		),
+		makeWork(
+			{ titulo: "Jojo Vol. 2", serie: "Jojo's Bizarre Adventure – Parte 7 – Steel Ball Run", volume: "2", posse: "Na Estante", status_leitura: "Lido" },
+			"j2"
+		),
+		// Single-work standalone without total_volumes_serie
+		makeWork(
+			{ titulo: "Supergirl - Mulher do Amanhã", serie: "Supergirl", volume: "", posse: "Na Estante", status_leitura: "Lido" },
+			"sg1"
+		),
+		// Single-work series that explicitly declares total_volumes_serie > 1
+		makeWork(
+			{ titulo: "Minissérie Vol. 1", serie: "Minissérie Nova", volume: "1", total_volumes_serie: 4, posse: "Na Estante", status_leitura: "Lendo" },
+			"ms1"
+		),
+		// Loose US series to hide via hiddenSeriesKeys
+		makeWork(
+			{ titulo: "Absolute Wonder Woman 16", serie: "Absolute Wonder Woman", volume: "16", posse: "Na Estante", status_leitura: "Lido" },
+			"aww16"
+		),
+		makeWork(
+			{ titulo: "Absolute Wonder Woman 19", serie: "Absolute Wonder Woman", volume: "19", posse: "Na Estante", status_leitura: "Lido" },
+			"aww19"
+		),
+	];
+
+	// Default: unifies Jojo, excludes single-work Supergirl, keeps Minissérie Nova (total=4), hides Absolute Wonder Woman
+	const groups = tracker.buildSeriesGroups(works, {
+		hiddenSeriesKeys: ["Absolute Wonder Woman"],
+	});
+	assert.equal(groups.length, 2);
+	const jojo = groups.find((g) => g.key.includes("steel ball run"));
+	assert.ok(jojo);
+	assert.equal(jojo.works.length, 2);
+	assert.equal(jojo.hasGaps, false);
+	assert.equal(groups.some((g) => g.name === "Minissérie Nova"), true);
+	assert.equal(groups.some((g) => g.name === "Supergirl"), false);
+	assert.equal(groups.some((g) => g.name === "Absolute Wonder Woman"), false);
+
+	// Revealing single works & hidden series
+	const all = tracker.buildSeriesGroups(works, {
+		includeSingleWorks: true,
+		hiddenSeriesKeys: ["Absolute Wonder Woman"],
+		includeHidden: true,
+	});
+	assert.equal(all.length, 4);
+	assert.equal(all.find((g) => g.name === "Supergirl")?.isSingleWork, true);
+	assert.equal(all.find((g) => g.name === "Absolute Wonder Woman")?.isHidden, true);
+});
