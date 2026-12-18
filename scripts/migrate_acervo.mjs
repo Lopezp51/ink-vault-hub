@@ -6,6 +6,7 @@ const DEFAULT_TARGET = "D:\\Obsidian\\Ink Vault";
 
 const args = process.argv.slice(2);
 const isAll = args.includes("--all");
+const overwriteExisting = args.includes("--overwrite");
 const pilotIdx = args.indexOf("--pilot");
 const pilotLimit = pilotIdx >= 0 ? Math.max(1, Number(args[pilotIdx + 1]) || 30) : 30;
 const srcIdx = args.indexOf("--source");
@@ -370,7 +371,37 @@ function selectPilotWorks(allWorks, limit) {
 	return picked;
 }
 
-function migrateWork(w, coversOutDir) {
+function resolveSourceImagePath(rawImage) {
+	const cleaned = String(rawImage ?? "")
+		.trim()
+		.replace(/^!?\[\[|\]\]$/g, "")
+		.split("|")[0]
+		.trim();
+	if (!cleaned || cleaned === "null") return null;
+
+	const direct = path.join(sourceRoot, cleaned);
+	if (fs.existsSync(direct) && fs.statSync(direct).isFile()) return direct;
+
+	if (!path.extname(direct)) {
+		for (const ext of [".webp", ".jpg", ".jpeg", ".png"]) {
+			const candidate = `${direct}${ext}`;
+			if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+				return candidate;
+			}
+		}
+	}
+	return null;
+}
+
+function collectExistingBasenames(dir) {
+	const names = new Set();
+	for (const f of walkMd(dir)) {
+		names.add(path.basename(f, ".md").trim().toLowerCase());
+	}
+	return names;
+}
+
+function migrateWork(w, coversOutDir, existingWorkNames) {
 	const folderMap = {
 		HQ: "HQs",
 		Manga: "Mangás",
@@ -378,21 +409,27 @@ function migrateWork(w, coversOutDir) {
 	};
 	const sub = folderMap[w.tipoObra] ?? "HQs";
 	const outDir = path.join(targetRoot, "Acervo", sub);
+	const destMd = path.join(outDir, `${w.basename}.md`);
+	const alreadyExists =
+		fs.existsSync(destMd) || existingWorkNames.has(w.basename.trim().toLowerCase());
+
+	if (alreadyExists && !overwriteExisting) {
+		return { destMd, skipped: true, hasCover: false, logs: 0 };
+	}
+
 	fs.mkdirSync(outDir, { recursive: true });
 
 	let coverRel = "";
-	if (w.imagem) {
-		const srcImg = path.join(sourceRoot, w.imagem);
-		if (fs.existsSync(srcImg) && fs.statSync(srcImg).isFile()) {
-			fs.mkdirSync(coversOutDir, { recursive: true });
-			const ext = path.extname(srcImg) || ".webp";
-			const destName = `${slugifyFile(w.basename)}${ext.toLowerCase()}`;
-			const destImg = path.join(coversOutDir, destName);
-			if (!fs.existsSync(destImg)) {
-				fs.copyFileSync(srcImg, destImg);
-			}
-			coverRel = `assets/covers/${destName}`;
+	const srcImg = resolveSourceImagePath(w.imagem);
+	if (srcImg) {
+		fs.mkdirSync(coversOutDir, { recursive: true });
+		const ext = path.extname(srcImg) || ".webp";
+		const destName = `${slugifyFile(w.basename)}${ext.toLowerCase()}`;
+		const destImg = path.join(coversOutDir, destName);
+		if (!fs.existsSync(destImg)) {
+			fs.copyFileSync(srcImg, destImg);
 		}
+		coverRel = `assets/covers/${destName}`;
 	}
 
 	const fmObj = {
@@ -450,14 +487,14 @@ function migrateWork(w, coversOutDir) {
 		parts.push("");
 	}
 
-	const destMd = path.join(outDir, `${w.basename}.md`);
 	fs.writeFileSync(destMd, parts.join("\n"), "utf8");
-	return { destMd, hasCover: Boolean(coverRel), logs: w.logs.length };
+	existingWorkNames.add(w.basename.trim().toLowerCase());
+	return { destMd, skipped: false, hasCover: Boolean(coverRel), logs: w.logs.length };
 }
 
 function migrateSubscriptions(limit, coversOutDir) {
 	const srcDir = path.join(sourceRoot, "Assinaturas");
-	if (!fs.existsSync(srcDir)) return 0;
+	if (!fs.existsSync(srcDir)) return { migrated: 0, skipped: 0 };
 	const files = fs
 		.readdirSync(srcDir)
 		.filter((f) => f.endsWith(".md"))
@@ -466,8 +503,14 @@ function migrateSubscriptions(limit, coversOutDir) {
 	const outDir = path.join(targetRoot, "Assinaturas");
 	fs.mkdirSync(outDir, { recursive: true });
 	let migrated = 0;
+	let skipped = 0;
 
 	for (const f of files) {
+		const destSubPath = path.join(outDir, f);
+		if (fs.existsSync(destSubPath) && !overwriteExisting) {
+			skipped++;
+			continue;
+		}
 		const raw = fs.readFileSync(path.join(srcDir, f), "utf8");
 		const m = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
 		if (!m) continue;
@@ -475,16 +518,14 @@ function migrateSubscriptions(limit, coversOutDir) {
 		const base = path.basename(f, ".md");
 
 		let coverRel = "";
-		if (fm.imagem) {
-			const srcImg = path.join(sourceRoot, String(fm.imagem).trim());
-			if (fs.existsSync(srcImg) && fs.statSync(srcImg).isFile()) {
-				fs.mkdirSync(coversOutDir, { recursive: true });
-				const ext = path.extname(srcImg) || ".webp";
-				const destName = `sub-${slugifyFile(base)}${ext.toLowerCase()}`;
-				const destImg = path.join(coversOutDir, destName);
-				if (!fs.existsSync(destImg)) fs.copyFileSync(srcImg, destImg);
-				coverRel = `assets/covers/${destName}`;
-			}
+		const srcImg = resolveSourceImagePath(fm.imagem);
+		if (srcImg) {
+			fs.mkdirSync(coversOutDir, { recursive: true });
+			const ext = path.extname(srcImg) || ".webp";
+			const destName = `sub-${slugifyFile(base)}${ext.toLowerCase()}`;
+			const destImg = path.join(coversOutDir, destName);
+			if (!fs.existsSync(destImg)) fs.copyFileSync(srcImg, destImg);
+			coverRel = `assets/covers/${destName}`;
 		}
 
 		const outFm = {
@@ -510,10 +551,10 @@ function migrateSubscriptions(limit, coversOutDir) {
 			tags: ["assinatura"],
 		};
 
-		fs.writeFileSync(path.join(outDir, f), `${serializeYaml(outFm)}\n`, "utf8");
+		fs.writeFileSync(destSubPath, `${serializeYaml(outFm)}\n`, "utf8");
 		migrated++;
 	}
-	return migrated;
+	return { migrated, skipped };
 }
 
 // Run
@@ -523,30 +564,41 @@ const parsed = allFiles.map(parseSourceWork).filter(Boolean);
 const selected = isAll ? parsed : selectPilotWorks(parsed, pilotLimit);
 
 const coversOutDir = path.join(targetRoot, "assets", "covers");
+const existingWorkNames = collectExistingBasenames(path.join(targetRoot, "Acervo"));
+let migratedWorks = 0;
+let skippedExistingWorks = 0;
 let coversCopied = 0;
 let logsMigrated = 0;
 const byType = {};
 const byPosse = {};
 
 for (const w of selected) {
-	const res = migrateWork(w, coversOutDir);
+	const res = migrateWork(w, coversOutDir, existingWorkNames);
+	if (res.skipped) {
+		skippedExistingWorks++;
+		continue;
+	}
+	migratedWorks++;
 	if (res.hasCover) coversCopied++;
 	if (res.logs > 0) logsMigrated++;
 	byType[w.tipoObra] = (byType[w.tipoObra] || 0) + 1;
 	byPosse[w.posse] = (byPosse[w.posse] || 0) + 1;
 }
 
-const subsMigrated = migrateSubscriptions(isAll ? 999 : 5, coversOutDir);
+const subRes = migrateSubscriptions(isAll ? 999 : 5, coversOutDir);
 
 console.log(
 	JSON.stringify(
 		{
 			mode: isAll ? "all" : `pilot (${pilotLimit})`,
+			overwriteExisting,
 			sourceRoot,
 			targetRoot,
 			scannedSourceWorks: parsed.length,
-			migratedWorks: selected.length,
-			migratedSubscriptions: subsMigrated,
+			migratedWorks,
+			skippedExistingWorks,
+			migratedSubscriptions: subRes.migrated,
+			skippedExistingSubscriptions: subRes.skipped,
 			coversCopied,
 			worksWithReadingLogs: logsMigrated,
 			byType,
