@@ -6,6 +6,7 @@ import type {
 	WorkTypeId,
 } from "../types/work";
 import { workMatchesCharacterFilter } from "./characters";
+import { workHasVariantFlagOrCovers } from "./variantCovers";
 
 function norm(s: string): string {
 	return s
@@ -87,7 +88,7 @@ export function applyFiltersAndSort(
 		if (filters.onlySubscription && !w.assinatura) {
 			return false;
 		}
-		if (filters.onlyMissingCover && Boolean(w.cover)) {
+		if (filters.onlyMissingCover && Boolean(w.cover || w.capasVariantes.length > 0)) {
 			return false;
 		}
 		if (filters.onlyMissingRating && w.nota !== null) {
@@ -100,6 +101,9 @@ export function applyFiltersAndSort(
 			return false;
 		}
 		if (filters.onlyUnreviewed && w.revisado) {
+			return false;
+		}
+		if (filters.onlyVariantCovers && !workHasVariantFlagOrCovers(w)) {
 			return false;
 		}
 		if (filters.minRating !== null && (w.nota === null || w.nota < filters.minRating)) {
@@ -116,6 +120,7 @@ export function applyFiltersAndSort(
 				...w.allPublishers,
 				...w.allCreators,
 				...w.generos,
+				...w.capasVariantes.flatMap((v) => [v.rotulo, v.artista, v.tipo]),
 			]
 				.filter(Boolean)
 				.map(norm)
@@ -236,6 +241,7 @@ export function countActiveAdvancedFilters(filters: FilterState): number {
 	if (filters.onlyMissingRating) count++;
 	if (filters.onlyUnreadOwned) count++;
 	if (filters.onlyUnreviewed) count++;
+	if (filters.onlyVariantCovers) count++;
 	if (filters.minRating !== null) count++;
 	return count;
 }

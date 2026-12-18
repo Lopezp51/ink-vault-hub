@@ -4,6 +4,11 @@ import {
 	OWNERSHIP_STATUS_COLORS,
 	READING_STATUS_COLORS,
 } from "../../data/publishersAndTypes";
+import {
+	countWorkCovers,
+	formatVariantCoverLabel,
+	workHasVariantFlagOrCovers,
+} from "../../data/variantCovers";
 import type { InkVaultSettings, ViewMode, WorkRecord } from "../../types/work";
 import { StarRating } from "./StarRating";
 
@@ -40,6 +45,11 @@ export const WorkCard: React.FC<WorkCardProps> = React.memo(
 		const showProgress =
 			settings.showProgressBar && isReading && work.paginas && work.paginas > 0;
 		const publisherLabel = work.allPublishers.slice(0, 2).join(" · ");
+		const isVariantWork = workHasVariantFlagOrCovers(work);
+		const totalCovers = countWorkCovers(work);
+		const variantTooltip = work.activeVariantCover
+			? formatVariantCoverLabel(work.activeVariantCover)
+			: t("variants.editionFlagTitle");
 
 		if (viewMode === "list") {
 			return (
@@ -71,6 +81,14 @@ export const WorkCard: React.FC<WorkCardProps> = React.memo(
 						<div className="ivh-list-titles">
 							<div className="ivh-list-title">
 								{work.favorito ? <span className="ivh-fav-inline">♥</span> : null}
+								{isVariantWork ? (
+									<span
+										className="ivh-variant-inline-star"
+										title={variantTooltip}
+									>
+										✦
+									</span>
+								) : null}
 								<span>{work.titulo}</span>
 							</div>
 							<div className="ivh-list-sub">
@@ -187,6 +205,14 @@ export const WorkCard: React.FC<WorkCardProps> = React.memo(
 									<StarRating rating={work.nota} size="xs" />
 								</span>
 							) : null}
+							{isVariantWork ? (
+								<span className="ivh-variant-mini-pill" title={variantTooltip}>
+									✦{" "}
+									{totalCovers > 1
+										? t("variants.coverCount", { count: totalCovers })
+										: t("variants.badgeShort")}
+								</span>
+							) : null}
 						</div>
 						{showProgress ? (
 							<div className="ivh-progress-bar">
@@ -266,6 +292,11 @@ export const WorkCard: React.FC<WorkCardProps> = React.memo(
 					</div>
 
 					<div className="ivh-poster-top-right">
+						{isVariantWork ? (
+							<span className="ivh-poster-variant-pill" title={variantTooltip}>
+								✦ {totalCovers > 1 ? totalCovers : t("variants.badgeShort")}
+							</span>
+						) : null}
 						{settings.showFavoriteBadge ? (
 							<button
 								type="button"
