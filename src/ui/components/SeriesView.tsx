@@ -22,9 +22,11 @@ interface SeriesViewProps {
 	works: WorkRecord[];
 	characters?: CharacterRecord[];
 	seriesBanners?: Record<string, SeriesBannerConfig>;
+	hiddenSeries?: string[];
 	resolveBannerUrl?: (path: string) => string | null;
 	onSelectWork: (work: WorkRecord) => void;
 	onEditSeriesBanner?: (seriesName: string) => void;
+	onToggleHideSeries?: (seriesKey: string, seriesName: string) => void;
 	onOpenSeriesInLibrary: (seriesName: string) => void;
 	onOpenSagaInLibrary: (sagaName: string) => void;
 	onOpenCharacterInLibrary?: (characterName: string, includeVariants: boolean) => void;
@@ -37,9 +39,11 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 	works,
 	characters = [],
 	seriesBanners,
+	hiddenSeries = [],
 	resolveBannerUrl,
 	onSelectWork,
 	onEditSeriesBanner,
+	onToggleHideSeries,
 	onOpenSeriesInLibrary,
 	onOpenSagaInLibrary,
 	onOpenCharacterInLibrary,
@@ -54,6 +58,8 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 	const [publisher, setPublisher] = useState<string | null>(null);
 	const [filter, setFilter] = useState<SeriesFilterId>("all");
 	const [sort, setSort] = useState<SeriesSortId>("volumes");
+	const [showSingleWorks, setShowSingleWorks] = useState(false);
+	const [showHiddenOnly, setShowHiddenOnly] = useState(false);
 
 	// Character creator / editor & Graph preset drawer states
 	const [showCharEditor, setShowCharEditor] = useState(false);
@@ -71,7 +77,37 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 	const [showGraphPresets, setShowGraphPresets] = useState(false);
 	const [applyingGraph, setApplyingGraph] = useState(false);
 
-	const seriesGroups = useMemo(() => buildSeriesGroups(works), [works]);
+	const allSeriesGroups = useMemo(
+		() =>
+			buildSeriesGroups(works, {
+				includeSingleWorks: true,
+				hiddenSeriesKeys: hiddenSeries,
+				includeHidden: true,
+			}),
+		[works, hiddenSeries]
+	);
+
+	const singleWorkCount = useMemo(
+		() => allSeriesGroups.filter((g) => !g.isHidden && g.isSingleWork).length,
+		[allSeriesGroups]
+	);
+
+	const hiddenCount = useMemo(
+		() => allSeriesGroups.filter((g) => g.isHidden).length,
+		[allSeriesGroups]
+	);
+
+	const effectiveShowHiddenOnly = showHiddenOnly && hiddenCount > 0;
+
+	const seriesGroups = useMemo(() => {
+		if (effectiveShowHiddenOnly) {
+			return allSeriesGroups.filter((g) => g.isHidden);
+		}
+		return allSeriesGroups.filter(
+			(g) => !g.isHidden && (showSingleWorks || !g.isSingleWork)
+		);
+	}, [allSeriesGroups, effectiveShowHiddenOnly, showSingleWorks]);
+
 	const sagaGroups = useMemo(() => buildSagaGroups(works), [works]);
 	const characterGroups = useMemo(
 		() => buildCharacterGroups(characters, works),
@@ -300,7 +336,14 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 		}
 	};
 
-	const hasFilters = Boolean(search.trim() || workType !== "all" || publisher || filter !== "all");
+	const hasFilters = Boolean(
+		search.trim() ||
+			workType !== "all" ||
+			publisher ||
+			filter !== "all" ||
+			showSingleWorks ||
+			effectiveShowHiddenOnly
+	);
 
 	return (
 		<div className="ivh-series-view">
@@ -383,13 +426,38 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 								<button
 									key={f}
 									type="button"
-									className={`ivh-chip ${filter === f ? "is-active" : ""}`}
-									onClick={() => setFilter(f)}
+									className={`ivh-chip ${filter === f && !effectiveShowHiddenOnly ? "is-active" : ""}`}
+									onClick={() => {
+										setShowHiddenOnly(false);
+										setFilter(f);
+									}}
 								>
 									{t(`series.filter.${f}` as const)}
 									{f === "gaps" && totalGapsCount > 0 ? ` (${totalGapsCount})` : ""}
 								</button>
 							))}
+							{singleWorkCount > 0 && !effectiveShowHiddenOnly ? (
+								<button
+									type="button"
+									className={`ivh-chip ivh-chip-dashed ${showSingleWorks ? "is-active" : ""}`}
+									onClick={() => setShowSingleWorks((v) => !v)}
+									title={t("series.toggleSingleTitle")}
+								>
+									{showSingleWorks
+										? t("series.toggleSingleHide")
+										: t("series.toggleSingleShow", { count: singleWorkCount })}
+								</button>
+							) : null}
+							{hiddenCount > 0 ? (
+								<button
+									type="button"
+									className={`ivh-chip ivh-chip-dashed ${effectiveShowHiddenOnly ? "is-active" : ""}`}
+									onClick={() => setShowHiddenOnly((v) => !v)}
+									title={t("series.toggleHiddenTitle")}
+								>
+									🙈 {t("series.hiddenPill", { count: hiddenCount })}
+								</button>
+							) : null}
 						</div>
 
 						<select
@@ -432,6 +500,8 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 								setWorkType("all");
 								setPublisher(null);
 								setFilter("all");
+								setShowSingleWorks(false);
+								setShowHiddenOnly(false);
 							}}
 						>
 							{t("hub.clearFilters")}
@@ -608,6 +678,20 @@ export const SeriesView: React.FC<SeriesViewProps> = ({
 											: L("notas vinculadas", "linked notes")}
 									</span>
 									<div className="ivh-series-footer-actions">
+										{onToggleHideSeries ? (
+											<button
+												type="button"
+												className="ivh-btn ivh-btn-subtle"
+												onClick={() => onToggleHideSeries(g.key, g.name)}
+												title={
+													g.isHidden
+														? t("series.unhideBtn")
+														: t("series.hideBtn")
+												}
+											>
+												{g.isHidden ? `👁️ ${t("series.unhideBtn")}` : "🙈"}
+											</button>
+										) : null}
 										{onEditSeriesBanner ? (
 											<button
 												type="button"

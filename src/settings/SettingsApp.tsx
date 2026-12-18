@@ -332,6 +332,12 @@ const SettingsInner: React.FC<{
 		new Notice(t("settings.library.banners.removedNotice"));
 	};
 
+	const handleUnhideSeries = async (seriesKey: string) => {
+		const next = settings.hiddenSeries.filter((k) => k !== seriesKey);
+		await patchAndSave({ hiddenSeries: next });
+		new Notice(t("series.unhiddenNotice", { name: seriesKey }));
+	};
+
 	const detectedLang =
 		resolveLocale("auto", getSystemLanguage()) === "pt-BR" ? "PT-BR" : "English";
 	const isListMode = settings.settingsLayoutMode === "list";
@@ -1068,6 +1074,36 @@ const SettingsInner: React.FC<{
 									onClick={() => void handleRemoveSeriesBanner(seriesKey)}
 								>
 									{t("settings.library.banners.remove")}
+								</button>
+							</div>
+						))}
+					</div>
+				)}
+			</div>
+
+			<div className="ivh-card">
+				<div className="ivh-provider-title-row">
+					<h3 className="ivh-card-title">🙈 {t("settings.library.section.hiddenSeries")}</h3>
+					<span className="ivh-badge ivh-badge-muted">{settings.hiddenSeries.length}</span>
+				</div>
+				<p className="ivh-setting-desc" style={{ marginTop: 0 }}>
+					{t("settings.library.hiddenSeries.desc")}
+				</p>
+				{settings.hiddenSeries.length === 0 ? (
+					<div className="ivh-empty-inline">{t("settings.library.hiddenSeries.empty")}</div>
+				) : (
+					<div className="ivh-banner-list">
+						{settings.hiddenSeries.map((seriesKey) => (
+							<div key={seriesKey} className="ivh-banner-list-row">
+								<div className="ivh-banner-list-info">
+									<strong>{seriesKey}</strong>
+								</div>
+								<button
+									type="button"
+									className="ivh-btn ivh-btn-subtle ivh-btn-xs"
+									onClick={() => void handleUnhideSeries(seriesKey)}
+								>
+									👁️ {t("series.unhideBtn")}
 								</button>
 							</div>
 						))}

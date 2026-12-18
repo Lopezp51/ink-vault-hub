@@ -13,6 +13,7 @@ import {
 } from "../data/vaultIndex";
 import type { ReadingSessionInput } from "../data/showcase";
 import { getSeriesBannerForName, normalizeSeriesBannerKey } from "../data/seriesBanners";
+import { normalizeSeriesKey } from "../data/seriesTracker";
 import { createListEntryId, getWorkLinkStem } from "../data/curatedLists";
 import type { PlannedWorkPatch } from "../data/quickTriage";
 import {
@@ -1172,9 +1173,24 @@ const InkHubInner: React.FC<{
 							works={works}
 							characters={characters}
 							seriesBanners={settings.seriesBanners}
+							hiddenSeries={settings.hiddenSeries}
 							resolveBannerUrl={handleResolveBannerUrl}
 							onSelectWork={handleSelectWork}
 							onEditSeriesBanner={(name) => setEditingBannerSeries(name)}
+							onToggleHideSeries={(seriesKey, seriesName) => {
+								const norm = normalizeSeriesKey(seriesKey);
+								const exists = settings.hiddenSeries.includes(norm);
+								const next = exists
+									? settings.hiddenSeries.filter((k) => k !== norm)
+									: [...settings.hiddenSeries, norm];
+								void plugin.updateSettings({ hiddenSeries: next }).then(() => {
+									new Notice(
+										exists
+											? t("series.unhiddenNotice", { name: seriesName })
+											: t("series.hiddenNotice", { name: seriesName })
+									);
+								});
+							}}
 							onOpenSeriesInLibrary={handleFilterBySeries}
 							onOpenSagaInLibrary={handleFilterByCollection}
 							onOpenCharacterInLibrary={handleFilterByCharacter}
