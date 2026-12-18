@@ -343,6 +343,9 @@ export interface InkVaultSettings {
 	// Shared non-destructive Series Banners (keyed by normalized series name)
 	seriesBanners: Record<string, SeriesBannerConfig>;
 
+	// Series keys hidden from the Series & Gap Tracker view (reversible 1-click)
+	hiddenSeries: string[];
+
 	// Reading goals (monthly & yearly)
 	goalPagesMonth: number;
 	goalTitlesMonth: number;
@@ -391,6 +394,7 @@ export const DEFAULT_SETTINGS: InkVaultSettings = {
 	indexAllTypeObra: true,
 
 	seriesBanners: {},
+	hiddenSeries: [],
 
 	goalPagesMonth: 3000,
 	goalTitlesMonth: 20,

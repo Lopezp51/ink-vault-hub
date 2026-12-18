@@ -117,13 +117,17 @@ test("resetSettingsToDefaults preserves secrets and seriesBanners by default", (
 		seriesBanners: {
 			"absolute batman": { hero: "assets/covers/heroes/ab.webp", heroPosition: 35, heroFit: "cover" },
 		},
+		hiddenSeries: ["Absolute Wonder Woman", "absolute wonder woman", "  Jojo – Parte 7  "],
 	});
+
+	assert.deepEqual(current.hiddenSeries, ["absolute wonder woman", "jojo - parte 7"]);
 
 	const kept = helpers.resetSettingsToDefaults(current);
 	assert.equal(kept.cardWidthPx, 176);
 	assert.equal(kept.accentColor, "#c88a5a");
 	assert.equal(kept.googleBooksApiKey, "MY_KEY");
 	assert.equal(Object.keys(kept.seriesBanners).length, 1);
+	assert.equal(kept.hiddenSeries.length, 2);
 
 	const wiped = helpers.resetSettingsToDefaults(current, {
 		preserveSecrets: false,
@@ -131,4 +135,5 @@ test("resetSettingsToDefaults preserves secrets and seriesBanners by default", (
 	});
 	assert.equal(wiped.googleBooksApiKey, "");
 	assert.equal(Object.keys(wiped.seriesBanners).length, 0);
+	assert.equal(wiped.hiddenSeries.length, 0);
 });

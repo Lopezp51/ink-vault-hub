@@ -8,6 +8,7 @@ import {
 	type SubfolderRule,
 } from "../types/work";
 import type { CurrencyPreference, LanguagePreference } from "../i18n/types";
+import { normalizeSeriesKey } from "./seriesTracker";
 
 export const SECRET_SETTING_KEYS: ReadonlyArray<keyof InkVaultSettings> = [
 	"googleBooksApiKey",
@@ -74,6 +75,20 @@ function cleanSeriesBanners(raw: unknown): Record<string, SeriesBannerConfig> {
 	return out;
 }
 
+function cleanHiddenSeries(raw: unknown): string[] {
+	if (!Array.isArray(raw)) return [];
+	const seen = new Set<string>();
+	const out: string[] = [];
+	for (const item of raw) {
+		if (typeof item !== "string") continue;
+		const norm = normalizeSeriesKey(item);
+		if (!norm || seen.has(norm)) continue;
+		seen.add(norm);
+		out.push(norm);
+	}
+	return out;
+}
+
 export function normalizeSettings(
 	raw: Partial<InkVaultSettings> | null | undefined
 ): InkVaultSettings {
@@ -97,6 +112,7 @@ export function normalizeSettings(
 		indexAllTypeObra: cleanBool(src.indexAllTypeObra, DEFAULT_SETTINGS.indexAllTypeObra),
 
 		seriesBanners: cleanSeriesBanners(src.seriesBanners),
+		hiddenSeries: cleanHiddenSeries(src.hiddenSeries),
 
 		goalPagesMonth: cleanNumber(src.goalPagesMonth, DEFAULT_SETTINGS.goalPagesMonth, 0, 500000),
 		goalTitlesMonth: cleanNumber(src.goalTitlesMonth, DEFAULT_SETTINGS.goalTitlesMonth, 0, 5000),
@@ -285,6 +301,7 @@ export function resetSettingsToDefaults(
 	}
 	if (preserveSeriesBanners) {
 		next.seriesBanners = { ...currentSettings.seriesBanners };
+		next.hiddenSeries = [...currentSettings.hiddenSeries];
 	}
 	return normalizeSettings(next);
 }
