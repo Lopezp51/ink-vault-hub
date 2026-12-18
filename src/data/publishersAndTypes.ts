@@ -66,7 +66,7 @@ export const READING_STATUS_COLORS: Record<ReadingStatus, string> = {
 
 export const OWNERSHIP_STATUS_COLORS: Record<OwnershipStatus, string> = {
 	"Na Estante": "#22c55e",
-	"Em Trânsito": "#38bdf8",
+	"Em Trânsito": "#ec4899",
 	"Pré-Venda": "#a855f7",
 	Wishlist: "#f59e0b",
 	"Emprestado (Peguei)": "#14b8a6",
