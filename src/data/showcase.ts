@@ -436,11 +436,19 @@ export function computeShowcaseLogistics(
 
 	const trackingItems: TrackingItem[] = works
 		.filter((w) => w.posse === "Em Trânsito" || w.posse === "Pré-Venda")
-		.map((w) => ({
-			work: w,
-			daysWaiting: w.dataCompra ? diffDaysIso(w.dataCompra, todayIso) : null,
-			isOverdueRelease: Boolean(w.dataPublicacao && w.dataPublicacao <= todayIso),
-		}))
+		.map((w) => {
+			const isFuturePreOrder = Boolean(
+				w.posse === "Pré-Venda" && w.dataCompra && w.dataCompra > todayIso
+			);
+			const effectiveReleaseDate =
+				w.posse === "Pré-Venda" && w.dataCompra ? w.dataCompra : w.dataPublicacao;
+			return {
+				work: w,
+				daysWaiting:
+					w.dataCompra && !isFuturePreOrder ? diffDaysIso(w.dataCompra, todayIso) : null,
+				isOverdueRelease: Boolean(effectiveReleaseDate && effectiveReleaseDate <= todayIso),
+			};
+		})
 		.sort((a, b) => {
 			if (a.work.posse !== b.work.posse) {
 				return a.work.posse === "Em Trânsito" ? -1 : 1;

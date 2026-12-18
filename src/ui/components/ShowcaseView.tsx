@@ -631,12 +631,17 @@ export const ShowcaseView: React.FC<ShowcaseViewProps> = ({
 											⏳ {daysWaiting} {L("dias aguardando", "days waiting")}
 										</span>
 									) : null}
+									{work.posse === "Pré-Venda" && work.dataCompra && !isOverdueRelease ? (
+										<span className="ivh-wait-tag">
+											🗓️ {L("Previsto", "Expected")}: {formatNumericDate(work.dataCompra, locale)}
+										</span>
+									) : null}
 									{work.posse === "Pré-Venda" && isOverdueRelease ? (
 										<span className="ivh-released-tag">
 											🔔 {L("Já lançou!", "Released!")}
 										</span>
 									) : null}
-									{work.dataPublicacao ? (
+									{work.posse !== "Pré-Venda" && work.dataPublicacao ? (
 										<span>📅 {formatNumericDate(work.dataPublicacao, locale)}</span>
 									) : null}
 									{work.valorPago ? (
