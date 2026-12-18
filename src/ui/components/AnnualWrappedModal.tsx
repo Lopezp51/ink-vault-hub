@@ -394,6 +394,7 @@ export const AnnualWrappedModal: React.FC<AnnualWrappedModalProps> = ({
 									<button
 										type="button"
 										className="ivh-wrapped-record-tile"
+										title={report.records.thickestRead.work.titulo}
 										onClick={() => {
 											onClose();
 											onSelectWork(report.records.thickestRead!.work);
@@ -409,6 +410,7 @@ export const AnnualWrappedModal: React.FC<AnnualWrappedModalProps> = ({
 									<button
 										type="button"
 										className="ivh-wrapped-record-tile"
+										title={report.records.quickestRead.work.titulo}
 										onClick={() => {
 											onClose();
 											onSelectWork(report.records.quickestRead!.work);
@@ -424,6 +426,7 @@ export const AnnualWrappedModal: React.FC<AnnualWrappedModalProps> = ({
 									<button
 										type="button"
 										className="ivh-wrapped-record-tile"
+										title={report.records.bestCostPerPage.work.titulo}
 										onClick={() => {
 											onClose();
 											onSelectWork(report.records.bestCostPerPage!.work);
@@ -441,6 +444,7 @@ export const AnnualWrappedModal: React.FC<AnnualWrappedModalProps> = ({
 									<button
 										type="button"
 										className="ivh-wrapped-record-tile"
+										title={report.records.oldestPublishedRead.work.titulo}
 										onClick={() => {
 											onClose();
 											onSelectWork(report.records.oldestPublishedRead!.work);
