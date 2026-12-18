@@ -94,27 +94,45 @@ function parseSimpleYaml(yamlText) {
 	const obj = {};
 	const lines = yamlText.split(/\r?\n/);
 	let currentKey = null;
+	let blockScalar = false;
 	for (const line of lines) {
 		const km = line.match(/^([^:\s][^:]*?)\s*:\s*(.*)$/);
 		if (km && !line.startsWith(" ")) {
 			currentKey = km[1].trim();
+			blockScalar = false;
 			const val = km[2].trim();
 			if (val === "[]") {
 				obj[currentKey] = [];
-			} else if (val === "") {
+			} else if (val === "" || val === ">" || val === ">-" || val === "|" || val === "|-") {
 				obj[currentKey] = "";
+				if (val !== "") blockScalar = true;
 			} else {
 				obj[currentKey] = val.replace(/^["']|["']$/g, "");
 			}
-		} else if (currentKey && /^\s*-\s+(.+)$/.test(line)) {
+		} else if (
+			currentKey &&
+			!blockScalar &&
+			(obj[currentKey] === "" || Array.isArray(obj[currentKey])) &&
+			/^\s*-\s+(.+)$/.test(line)
+		) {
 			const item = line
 				.match(/^\s*-\s+(.+)$/)[1]
 				.trim()
 				.replace(/^["']|["']$/g, "");
 			if (!Array.isArray(obj[currentKey])) {
-				obj[currentKey] = obj[currentKey] ? [obj[currentKey]] : [];
+				obj[currentKey] = [];
 			}
 			obj[currentKey].push(item);
+		} else if (currentKey && /^\s+\S/.test(line)) {
+			const cont = line.trim().replace(/^["']|["']$/g, "");
+			if (Array.isArray(obj[currentKey])) {
+				if (obj[currentKey].length > 0) {
+					obj[currentKey][obj[currentKey].length - 1] =
+						`${obj[currentKey][obj[currentKey].length - 1]} ${cont}`.trim();
+				}
+			} else {
+				obj[currentKey] = obj[currentKey] ? `${obj[currentKey]} ${cont}` : cont;
+			}
 		}
 	}
 	return obj;
@@ -248,19 +266,29 @@ function parseSourceWork(filePath) {
 	const situacao = stripAccents(fm["Situação"]);
 	const chegou = asBool(fm["Chegou"]);
 	const emprestado = asBool(fm["Emprestado"]);
-
-	let posse = "Na Estante";
-	if (situacao === "desejado") posse = "Wishlist";
-	else if (situacao === "pre venda" || situacao === "pre-venda") posse = "Pré-Venda";
-	else if (situacao === "faturado" || situacao === "pendente") posse = "Em Trânsito";
-	else if (emprestado && !chegou) posse = "Emprestado (Peguei)";
-	else posse = "Na Estante";
+	const dataEntrega = cleanDate(fm["Data de Entrega"]);
+	const ensacadoEm = cleanDate(fm["Colocado no saquinho"]);
 
 	const slRaw = stripAccents(fm["Status de Leitura"]);
 	let statusLeitura = "Não Iniciado";
 	if (slRaw === "lido") statusLeitura = "Lido";
 	else if (slRaw === "lendo") statusLeitura = "Lendo";
 	else if (slRaw === "dropado" || slRaw === "abandonado") statusLeitura = "Abandonado";
+
+	const arrived =
+		chegou ||
+		Boolean(dataEntrega) ||
+		Boolean(ensacadoEm) ||
+		statusLeitura === "Lido" ||
+		statusLeitura === "Lendo";
+
+	let posse = "Na Estante";
+	if (situacao === "desejado") posse = "Wishlist";
+	else if (arrived) posse = "Na Estante";
+	else if (situacao === "pre venda" || situacao === "pre-venda") posse = "Pré-Venda";
+	else if (situacao === "faturado" || situacao === "pendente") posse = "Em Trânsito";
+	else if (emprestado && !chegou) posse = "Emprestado (Peguei)";
+	else posse = "Na Estante";
 
 	const paginas = asNum(fm["Páginas"]);
 	const logs = extractReadingLogs(body).sort((a, b) => {
@@ -290,7 +318,6 @@ function parseSourceWork(filePath) {
 	const { serie, volume } = inferSeriesAndVolume(basename, colecoes);
 	const formato = normFmt(asArray(fm["Formato"])[0] ?? "");
 	const valorPago = asNum(fm["valor"]);
-	const ensacadoEm = cleanDate(fm["Colocado no saquinho"]);
 
 	const autores = asArray(fm["Equipe Criativa Geral"]).map((s) => s.replace(/\s*\(Autor\)\s*/i, "").trim());
 	const roteiro = asArray(fm["Roteiro"]);
@@ -320,7 +347,7 @@ function parseSourceWork(filePath) {
 		assinatura: asBool(fm["Assinatura"]),
 		valorPago: valorPago !== null && valorPago > 0 ? valorPago : null,
 		dataCompra: cleanDate(fm["Processado em"]),
-		dataEntrega: cleanDate(fm["Data de Entrega"]),
+		dataEntrega,
 		ensacadoEm,
 		statusLeitura,
 		paginaAtual,
