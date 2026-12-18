@@ -44,6 +44,28 @@ export interface SeriesBannerConfig {
 	heroFit: HeroFitMode;
 }
 
+export interface VariantCoverEntry {
+	path: string;
+	rotulo: string;
+	artista: string;
+	tipo: string;
+}
+
+export interface ResolvedVariantCover extends VariantCoverEntry {
+	url: string | null;
+}
+
+export interface CoverShowcaseItem {
+	id: string;
+	path: string;
+	url: string;
+	label: string;
+	artist: string;
+	type: string;
+	isPrimary: boolean;
+	isActive: boolean;
+}
+
 export type CuratedListMode = "ranking" | "shelf" | "reading-order";
 
 export interface CuratedListWorkEntry {
@@ -213,6 +235,9 @@ export interface WorkEditableFields {
 	caderno: boolean;
 
 	cover: string;
+	capaVariante: boolean;
+	capaAtiva: string;
+	capasVariantes: VariantCoverEntry[];
 	hero: string;
 	heroPosition: number;
 	heroFit: HeroFitMode;
@@ -236,6 +261,9 @@ export interface WorkRecord extends WorkEditableFields {
 	allPublishers: string[];
 	allCreators: string[];
 	coverUrl: string | null;
+	primaryCoverUrl: string | null;
+	variantCovers: ResolvedVariantCover[];
+	activeVariantCover: ResolvedVariantCover | null;
 	heroUrl: string | null;
 	heroInheritedFromSeries: boolean;
 	galleryUrls: Array<{ path: string; url: string }>;
@@ -263,6 +291,7 @@ export interface FilterState {
 	onlyMissingRating: boolean;
 	onlyUnreadOwned: boolean;
 	onlyUnreviewed: boolean;
+	onlyVariantCovers: boolean;
 	minRating: number | null;
 	sort: SortOption;
 }
@@ -289,6 +318,7 @@ export const DEFAULT_FILTER_STATE: FilterState = {
 	onlyMissingRating: false,
 	onlyUnreadOwned: false,
 	onlyUnreviewed: false,
+	onlyVariantCovers: false,
 	minRating: null,
 	sort: "title-asc",
 };

@@ -1,4 +1,5 @@
 import type {
+	ResolvedVariantCover,
 	WorkEditableFields,
 	WorkMedia,
 	WorkPace,
@@ -16,6 +17,12 @@ import {
 	workTypeToId,
 } from "./publishersAndTypes";
 import { stripCharacterLink, toCharacterWikilink } from "./characters";
+import {
+	normalizeVariantCovers,
+	resolveActiveCoverSelection,
+	serializeVariantCoversForYaml,
+	stripCoverWikilink,
+} from "./variantCovers";
 
 export interface VaultFileMeta {
 	path: string;
@@ -295,6 +302,15 @@ export function normalizeWorkFromFrontmatter(
 	const caderno = asBool(firstDefined(fm, ["caderno", "notebook"]));
 
 	const cover = asString(firstDefined(fm, ["cover", "imagem", "capa"]));
+	const capaVariante = asBool(
+		firstDefined(fm, ["capa_variante", "variant_cover", "is_variant", "edicao_variante"])
+	);
+	const capasVariantes = normalizeVariantCovers(
+		firstDefined(fm, ["capas_variantes", "variant_covers", "variants"])
+	);
+	const rawCapaAtiva = stripCoverWikilink(
+		asString(firstDefined(fm, ["capa_ativa", "active_cover"]))
+	);
 	const hero = asString(firstDefined(fm, ["hero", "banner"]));
 	const rawHeroPos = asNumber(firstDefined(fm, ["hero_position", "banner_position"]));
 	const heroPosition =
@@ -320,7 +336,17 @@ export function normalizeWorkFromFrontmatter(
 				? Math.min(100, Math.round((paginaAtual / paginas) * 100))
 				: 0;
 
-	const coverUrl = cover && resolveAsset ? resolveAsset(cover, fileMeta.path) : null;
+	const primaryCoverUrl = cover && resolveAsset ? resolveAsset(cover, fileMeta.path) : null;
+	const variantCovers: ResolvedVariantCover[] = capasVariantes.map((v) => ({
+		...v,
+		url: resolveAsset ? resolveAsset(v.path, fileMeta.path) : null,
+	}));
+	const activeResolution = resolveActiveCoverSelection(cover, rawCapaAtiva, variantCovers);
+	const activeVariantCover = activeResolution.activeVariant;
+	const capaAtiva = activeVariantCover ? activeVariantCover.path : "";
+	const coverUrl = activeVariantCover
+		? activeVariantCover.url ?? primaryCoverUrl
+		: primaryCoverUrl;
 	const heroUrl = hero && resolveAsset ? resolveAsset(hero, fileMeta.path) : null;
 	const galleryUrls: Array<{ path: string; url: string }> = [];
 	if (resolveAsset && galeria.length > 0) {
@@ -343,6 +369,9 @@ export function normalizeWorkFromFrontmatter(
 		allPublishers,
 		allCreators,
 		coverUrl,
+		primaryCoverUrl,
+		variantCovers,
+		activeVariantCover,
 		heroUrl,
 		heroInheritedFromSeries: false,
 		galleryUrls,
@@ -400,6 +429,9 @@ export function normalizeWorkFromFrontmatter(
 		caderno,
 
 		cover,
+		capaVariante,
+		capaAtiva,
+		capasVariantes,
 		hero,
 		heroPosition,
 		heroFit,
@@ -489,6 +521,19 @@ export function buildCanonicalFrontmatter(fields: WorkEditableFields): Record<st
 	if (fields.caderno) out.caderno = true;
 
 	setStr("cover", fields.cover);
+	if (fields.capaVariante) out.capa_variante = true;
+	const serializedVariants = serializeVariantCoversForYaml(fields.capasVariantes ?? []);
+	if (serializedVariants.length > 0) {
+		out.capas_variantes = serializedVariants;
+	}
+	const resolvedActive = resolveActiveCoverSelection(
+		fields.cover,
+		fields.capaAtiva ?? "",
+		fields.capasVariantes ?? []
+	);
+	if (resolvedActive.activeVariant && fields.capaAtiva?.trim()) {
+		out.capa_ativa = resolvedActive.activeVariant.path;
+	}
 	setStr("hero", fields.hero);
 	if (fields.hero && fields.heroPosition !== 50) {
 		out.hero_position = Math.min(100, Math.max(0, Math.round(fields.heroPosition)));

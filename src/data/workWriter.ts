@@ -6,6 +6,7 @@ import type {
 	CuratedListRecord,
 	GraphPresetId,
 	InkVaultSettings,
+	VariantCoverEntry,
 	WorkEditableFields,
 	WorkRecord,
 } from "../types/work";
@@ -26,7 +27,15 @@ import {
 	upsertReviewSection,
 	type WorkNotebookData,
 } from "./workNotebook";
-import { saveNonDestructiveAssetToVault } from "./coverDownloader";
+import {
+	downloadNonDestructiveAssetToVault,
+	saveNonDestructiveAssetToVault,
+} from "./coverDownloader";
+import {
+	removeVariantCoverFromList,
+	updateVariantCoverMeta,
+	upsertVariantCover,
+} from "./variantCovers";
 import { detectDigitalFormat, stripDigitalWikilink } from "./digitalReader";
 import { serializeCuratedListMarkdown, toggleWorkInListEntries } from "./curatedLists";
 import {
@@ -123,6 +132,9 @@ export function workRecordToEditable(w: WorkRecord): WorkEditableFields {
 		ritmo: w.ritmo,
 		caderno: w.caderno,
 		cover: w.cover,
+		capaVariante: w.capaVariante,
+		capaAtiva: w.capaAtiva,
+		capasVariantes: w.capasVariantes.map((v) => ({ ...v })),
 		hero: w.hero,
 		heroPosition: w.heroPosition,
 		heroFit: w.heroFit,
@@ -184,6 +196,9 @@ const CANONICAL_KEYS_TO_SYNC = [
 	"ritmo",
 	"caderno",
 	"cover",
+	"capa_variante",
+	"capa_ativa",
+	"capas_variantes",
 	"hero",
 	"hero_position",
 	"hero_fit",
@@ -444,6 +459,131 @@ export async function removeGalleryImageFromWork(
 	const next = workRecordToEditable(work);
 	next.galeria = next.galeria.filter((p) => p !== vaultPathToRemove);
 	await updateWorkFrontmatter(app, work.filePath, next);
+}
+
+function buildWorkAssetSlug(work: Pick<WorkRecord, "fileName" | "titulo">): string {
+	return (
+		sanitizeFileName(work.fileName || work.titulo || "obra")
+			.normalize("NFD")
+			.replace(/[\u0300-\u036f]/g, "")
+			.replace(/[^a-zA-Z0-9._-]+/g, "-")
+			.replace(/-+/g, "-")
+			.replace(/^-|-$/g, "")
+			.toLowerCase() || "obra"
+	);
+}
+
+export interface AddVariantCoverMeta {
+	rotulo: string;
+	artista: string;
+	tipo: string;
+	setAsActive?: boolean;
+	markAsVariantEdition?: boolean;
+}
+
+export async function addVariantCoverToWork(
+	app: App,
+	work: WorkRecord,
+	source:
+		| { kind: "file"; file: Blob & { name?: string } }
+		| { kind: "url"; url: string },
+	meta: AddVariantCoverMeta,
+	settings: InkVaultSettings
+): Promise<VariantCoverEntry> {
+	const workSlug = buildWorkAssetSlug(work);
+	const baseFolder = settings.coversFolder || "assets/covers";
+	const targetFolder = normalizePath(`${baseFolder}/variants/${workSlug}`);
+	const nameHint = meta.rotulo.trim() || meta.artista.trim() || meta.tipo.trim() || workSlug;
+
+	let vaultPath = "";
+	if (source.kind === "file") {
+		const saved = await saveNonDestructiveAssetToVault(app, source.file, nameHint, targetFolder);
+		vaultPath = saved.vaultPath;
+	} else {
+		const cleanUrl = source.url.trim();
+		if (/^https?:\/\//i.test(cleanUrl)) {
+			const downloaded = await downloadNonDestructiveAssetToVault(
+				app,
+				cleanUrl,
+				nameHint,
+				targetFolder
+			);
+			vaultPath = downloaded ? downloaded.vaultPath : cleanUrl;
+		} else {
+			vaultPath = cleanUrl;
+		}
+	}
+
+	if (!vaultPath) {
+		throw new Error("Invalid variant cover path");
+	}
+
+	const entry: VariantCoverEntry = {
+		path: vaultPath,
+		rotulo: meta.rotulo.trim(),
+		artista: meta.artista.trim(),
+		tipo: meta.tipo.trim(),
+	};
+
+	const next = workRecordToEditable(work);
+	next.capasVariantes = upsertVariantCover(next.capasVariantes, entry);
+	if (meta.setAsActive) {
+		next.capaAtiva = entry.path;
+	}
+	if (meta.markAsVariantEdition) {
+		next.capaVariante = true;
+	}
+	await updateWorkFrontmatter(app, work.filePath, next);
+	return entry;
+}
+
+export async function setWorkActiveCover(
+	app: App,
+	work: WorkRecord,
+	variantPathOrEmpty: string
+): Promise<void> {
+	const next = workRecordToEditable(work);
+	next.capaAtiva = variantPathOrEmpty.trim();
+	await updateWorkFrontmatter(app, work.filePath, next);
+}
+
+export async function updateWorkVariantCoverMeta(
+	app: App,
+	work: WorkRecord,
+	targetPath: string,
+	patch: Partial<Pick<VariantCoverEntry, "rotulo" | "artista" | "tipo">>
+): Promise<void> {
+	const next = workRecordToEditable(work);
+	next.capasVariantes = updateVariantCoverMeta(next.capasVariantes, targetPath, patch);
+	await updateWorkFrontmatter(app, work.filePath, next);
+}
+
+export async function removeVariantCoverFromWork(
+	app: App,
+	work: WorkRecord,
+	variantPathToRemove: string
+): Promise<void> {
+	const next = workRecordToEditable(work);
+	const updated = removeVariantCoverFromList(
+		next.capasVariantes,
+		next.capaAtiva,
+		variantPathToRemove
+	);
+	next.capasVariantes = updated.capasVariantes;
+	next.capaAtiva = updated.capaAtiva;
+	await updateWorkFrontmatter(app, work.filePath, next);
+}
+
+export async function toggleWorkVariantFlag(
+	app: App,
+	work: WorkRecord,
+	nextValue?: boolean
+): Promise<boolean> {
+	const next = workRecordToEditable(work);
+	const resolved = nextValue !== undefined ? nextValue : !work.capaVariante;
+	next.capaVariante = resolved;
+	await updateWorkFrontmatter(app, work.filePath, next);
+	return resolved;
 }
 
 interface ElectronShellLike {

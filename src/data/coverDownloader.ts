@@ -195,6 +195,54 @@ export async function saveNonDestructiveAssetToVault(
 }
 
 /**
+ * Non-destructive remote image downloader for Variant Covers (and reusable assets).
+ * NEVER overwrites existing files — stores under `targetFolder` with timestamp suffix.
+ */
+export async function downloadNonDestructiveAssetToVault(
+	app: App,
+	imageUrl: string,
+	slugHint: string,
+	targetFolder: string
+): Promise<{ vaultPath: string; previewUrl: string } | null> {
+	const cleanUrl = imageUrl.trim();
+	if (!/^https?:\/\//i.test(cleanUrl)) {
+		return cleanUrl ? { vaultPath: cleanUrl, previewUrl: cleanUrl } : null;
+	}
+
+	const resp = await requestUrl({
+		url: cleanUrl,
+		method: "GET",
+		throw: false,
+	});
+	if (
+		resp.status < 200 ||
+		resp.status >= 300 ||
+		!resp.arrayBuffer ||
+		resp.arrayBuffer.byteLength === 0
+	) {
+		return null;
+	}
+
+	const contentType =
+		resp.headers["content-type"] ?? resp.headers["Content-Type"] ?? "";
+	const ext = detectImageExt(contentType, cleanUrl);
+	const folder = normalizePath(targetFolder || "assets/covers/variants");
+	await ensureFolder(app, folder);
+
+	const base = `${slugifyCoverName(slugHint || "variant")}-${buildTimestampStamp()}`;
+	let targetPath = normalizePath(`${folder}/${base}.${ext}`);
+	let suffix = 2;
+	while (await app.vault.adapter.exists(targetPath)) {
+		targetPath = normalizePath(`${folder}/${base}-${suffix}.${ext}`);
+		suffix++;
+	}
+
+	await app.vault.adapter.writeBinary(targetPath, resp.arrayBuffer);
+	const previewUrl = withCacheBust(app.vault.adapter.getResourcePath(targetPath));
+	return { vaultPath: targetPath, previewUrl };
+}
+
+/**
  * Lists all saved hero banners inside `${coversFolder}/heroes` (newest first by filename/mtime)
  * so the user can switch back to or reuse any previously uploaded banner.
  */

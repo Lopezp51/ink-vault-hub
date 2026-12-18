@@ -198,10 +198,19 @@ function appendUniqueTag(list: string[], raw: string): string[] | null {
 	return [...list, clean];
 }
 
-function arraysEqual(a: string[], b: string[]): boolean {
+function arraysEqual(a: readonly unknown[], b: readonly unknown[]): boolean {
 	if (a.length !== b.length) return false;
 	for (let i = 0; i < a.length; i += 1) {
-		if (a[i] !== b[i]) return false;
+		if (a[i] === b[i]) continue;
+		if (
+			typeof a[i] === "object" &&
+			a[i] !== null &&
+			typeof b[i] === "object" &&
+			b[i] !== null
+		) {
+			if (JSON.stringify(a[i]) === JSON.stringify(b[i])) continue;
+		}
+		return false;
 	}
 	return true;
 }
