@@ -36,7 +36,7 @@ export const VariantCoversPanel: React.FC<VariantCoversPanelProps> = ({
 	onToggleVariantFlag,
 	onOpenCoverLightbox,
 }) => {
-	const { t } = useI18n();
+	const { t, L } = useI18n();
 	const [rotulo, setRotulo] = useState("");
 	const [artista, setArtista] = useState("");
 	const [tipo, setTipo] = useState("Capa Variante");
@@ -178,7 +178,9 @@ export const VariantCoversPanel: React.FC<VariantCoversPanelProps> = ({
 						</span>
 						{showcaseItems.length > 0 ? (
 							<span className="ivh-variants-count-tag">
-								{t("variants.coverCount", { count: showcaseItems.length })}
+								{showcaseItems.length === 1
+									? L("1 capa", "1 cover")
+									: t("variants.coverCount", { count: showcaseItems.length })}
 							</span>
 						) : null}
 					</div>

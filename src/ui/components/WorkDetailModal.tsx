@@ -988,66 +988,66 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 											</span>
 										</div>
 									)}
-
-									{activeVariantBadgeLabel ? (
-										<button
-											type="button"
-											className="ivh-poster-variant-caption"
-											onClick={() => setCenterTab("covers")}
-											title={activeVariantBadgeLabel}
-										>
-											<span>✦</span>
-											<span>{activeVariantBadgeLabel}</span>
-										</button>
-									) : null}
-
-									{coverShowcaseItems.length > 1 ? (
-										<div
-											className="ivh-poster-switcher"
-											role="group"
-											aria-label={t("variants.tab")}
-										>
-											{coverShowcaseItems.slice(0, 5).map((item, idx) => (
-												<button
-													key={item.id}
-													type="button"
-													className={`ivh-poster-switcher-thumb ${
-														item.isActive ? "is-active" : ""
-													}`}
-													title={
-														item.artist
-															? `${item.label} — ${item.artist}`
-															: item.label
-													}
-													onClick={() => {
-														if (item.isActive) {
-															setCoverLightboxIdx(idx);
-														} else if (onSetActiveCover) {
-															void onSetActiveCover(
-																work,
-																item.isPrimary ? "" : item.path
-															);
-														}
-													}}
-												>
-													<img src={item.url} alt={item.label} loading="lazy" />
-												</button>
-											))}
-											{coverShowcaseItems.length > 5 ? (
-												<button
-													type="button"
-													className="ivh-poster-switcher-more"
-													onClick={() => setCenterTab("covers")}
-													title={t("variants.carouselBtn", {
-														count: coverShowcaseItems.length,
-													})}
-												>
-													+{coverShowcaseItems.length - 5}
-												</button>
-											) : null}
-										</div>
-									) : null}
 								</div>
+
+								{activeVariantBadgeLabel ? (
+									<button
+										type="button"
+										className="ivh-poster-variant-caption"
+										onClick={() => setCenterTab("covers")}
+										title={activeVariantBadgeLabel}
+									>
+										<span>✦</span>
+										<span>{activeVariantBadgeLabel}</span>
+									</button>
+								) : null}
+
+								{coverShowcaseItems.length > 1 ? (
+									<div
+										className="ivh-poster-switcher"
+										role="group"
+										aria-label={t("variants.tab")}
+									>
+										{coverShowcaseItems.slice(0, 5).map((item, idx) => (
+											<button
+												key={item.id}
+												type="button"
+												className={`ivh-poster-switcher-thumb ${
+													item.isActive ? "is-active" : ""
+												}`}
+												title={
+													item.artist
+														? `${item.label} — ${item.artist}`
+														: item.label
+												}
+												onClick={() => {
+													if (item.isActive) {
+														setCoverLightboxIdx(idx);
+													} else if (onSetActiveCover) {
+														void onSetActiveCover(
+															work,
+															item.isPrimary ? "" : item.path
+														);
+													}
+												}}
+											>
+												<img src={item.url} alt={item.label} loading="lazy" />
+											</button>
+										))}
+										{coverShowcaseItems.length > 5 ? (
+											<button
+												type="button"
+												className="ivh-poster-switcher-more"
+												onClick={() => setCenterTab("covers")}
+												title={t("variants.carouselBtn", {
+													count: coverShowcaseItems.length,
+												})}
+											>
+												+{coverShowcaseItems.length - 5}
+											</button>
+										) : null}
+									</div>
+								) : null}
 
 								<div className="ivh-panel-box ivh-quick-toggles">
 									<button

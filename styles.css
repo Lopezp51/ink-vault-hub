@@ -7349,19 +7349,25 @@ button.ivh-wrapped-record-tile small {
 }
 
 /* Modal Studio Left Poster Interactive Zoom + Variant Switcher */
+.ivh-modal button.ivh-poster-zoom-btn,
 button.ivh-poster-zoom-btn {
 	position: relative;
-	width: 100%;
+	width: 100% !important;
+	height: auto !important;
+	min-height: 0 !important;
 	padding: 0 !important;
+	margin: 0 !important;
 	border: none !important;
 	background: transparent !important;
 	box-shadow: none !important;
 	cursor: zoom-in;
-	display: block;
-	border-radius: 14px;
+	display: block !important;
+	line-height: 0;
+	border-radius: 0 !important;
 	overflow: hidden;
 }
 
+.ivh-modal button.ivh-poster-zoom-btn:hover .ivh-studio-poster,
 button.ivh-poster-zoom-btn:hover .ivh-studio-poster {
 	transform: scale(1.02);
 	transition: transform 0.2s ease;
@@ -7381,16 +7387,18 @@ button.ivh-poster-zoom-btn:hover .ivh-studio-poster {
 	backdrop-filter: blur(6px);
 }
 
+.ivh-modal button.ivh-poster-variant-caption,
 button.ivh-poster-variant-caption {
-	margin-top: 8px;
-	width: 100%;
-	display: flex;
+	margin-top: 0;
+	width: 100% !important;
+	display: flex !important;
 	align-items: center;
 	justify-content: center;
 	gap: 6px;
-	padding: 5px 10px !important;
+	padding: 6px 10px !important;
 	height: auto !important;
-	border-radius: 8px !important;
+	min-height: 0 !important;
+	border-radius: 9px !important;
 	border: 1px solid rgba(192, 132, 252, 0.38) !important;
 	background: rgba(168, 85, 247, 0.12) !important;
 	color: #e9d5ff !important;
@@ -7401,19 +7409,22 @@ button.ivh-poster-variant-caption {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	flex-shrink: 0;
 }
 
+.ivh-modal button.ivh-poster-variant-caption:hover,
 button.ivh-poster-variant-caption:hover {
 	background: rgba(168, 85, 247, 0.22) !important;
 }
 
 .ivh-poster-switcher {
-	margin-top: 8px;
+	margin-top: 0;
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	justify-content: center;
 	flex-wrap: wrap;
+	flex-shrink: 0;
 }
 
 button.ivh-poster-switcher-thumb {
@@ -7480,6 +7491,7 @@ button.ivh-poster-switcher-more:hover {
 
 .ivh-variants-flag-bar {
 	display: flex;
+	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
