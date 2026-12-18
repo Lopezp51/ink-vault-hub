@@ -39,9 +39,9 @@
 - [x] **Fase 6 — Analytics v2, DNA de Criadores & Reading Wrapped:**
   - `StatsPanel.tsx` (4 abas clicáveis filtrando a Biblioteca: Visão Geral, Financeiro/Economia/Custo por página/Pilha da Vergonha, Saúde da Fila TBR em 3 faixas de páginas + Vitórias Rápidas + Curva de Notas, Criadores & DNA)
   - `AnnualWrappedModal.tsx` (*Reading Wrapped* anual/geral estilo Steam Replay com seletor `< Ano >` + `Todos`, pódio Top 5, timeline mensal, criadores, recordes e exportação `.md` em `Retrospectivas/`)
-- [ ] **Fase 6B — Capas Variantes (*Variant Covers*):**
-  - Seção/gerenciador de **Capas Variantes** por obra (upload, arrastar ou `Ctrl+V` salvo fora do Git em `assets/`, com rótulo/artista da capa ex.: *Capa B — Peach Momoko*, *1:25 Incentive*, *Capa Exclusiva CCXP*)
-  - Permitir **alternar qual capa fica ativa** no pôster da Biblioteca/Modal Studio ou visualizar todas em carrossel/Lightbox, além de sinalizar edições que são *Capa Variante* na coleção
+- [x] **Fase 6B — Capas Variantes (*Variant Covers*):**
+  - Seção/gerenciador de **Capas Variantes** por obra (`VariantCoversPanel.tsx` com upload, arrastar, `Ctrl+V` ou download por URL salvo de forma não-destrutiva fora do Git em `assets/covers/variants/`, com rótulo, artista da capa e tipo/ratio ex.: *Capa B — Peach Momoko*, *1:25 Incentive*, *Capa Exclusiva CCXP*)
+  - Alternância 1-clique da capa ativa (`capa_ativa`) no pôster da Biblioteca/Modal Studio (mini-switcher no pôster + aba `🎨 Capas` + carrossel/Lightbox com miniaturas), sinalização `capa_variante` nos cards e filtro avançado `✦ Capas Variantes` + busca por artista/rótulo da capa
 - [ ] **Fase 7 — Configurações 6 Abas (Preview ao Vivo + Backup), Migração Completa (833 obras) & Release `1.0.0` (BRAT):**
   - Configurações completas (`Geral`, `Cards & Grid`, `Biblioteca`, `Integrações`, `Dados & Backup`, `Sobre`)
   - Migração completa (`--all`) + README bilíngue (`README.md` / `README.pt-BR.md`) + Release `1.0.0`
