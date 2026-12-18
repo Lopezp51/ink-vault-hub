@@ -13,6 +13,8 @@ export default class InkVaultHubPlugin extends Plugin {
 	private settingTab: InkVaultSettingTab | null = null;
 	private settingsListeners = new Set<SettingsListener>();
 	private triageListeners = new Set<() => void>();
+	private analyticsListeners = new Set<() => void>();
+	private wrappedListeners = new Set<() => void>();
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -39,6 +41,22 @@ export default class InkVaultHubPlugin extends Plugin {
 			name: t("plugin.openTriageCommand"),
 			callback: () => {
 				void this.openQuickTriage();
+			},
+		});
+
+		this.addCommand({
+			id: "open-ink-vault-hub-analytics",
+			name: t("plugin.openAnalyticsCommand"),
+			callback: () => {
+				void this.openAnalyticsPanel();
+			},
+		});
+
+		this.addCommand({
+			id: "open-ink-vault-hub-wrapped",
+			name: t("plugin.openWrappedCommand"),
+			callback: () => {
+				void this.openReadingWrapped();
 			},
 		});
 
@@ -81,6 +99,8 @@ export default class InkVaultHubPlugin extends Plugin {
 	onunload(): void {
 		this.settingsListeners.clear();
 		this.triageListeners.clear();
+		this.analyticsListeners.clear();
+		this.wrappedListeners.clear();
 	}
 
 	async loadSettings(): Promise<void> {
@@ -119,6 +139,38 @@ export default class InkVaultHubPlugin extends Plugin {
 		await this.activateHubView();
 		window.setTimeout(() => {
 			for (const listener of this.triageListeners) {
+				listener();
+			}
+		}, 60);
+	}
+
+	onOpenAnalytics(listener: () => void): () => void {
+		this.analyticsListeners.add(listener);
+		return () => {
+			this.analyticsListeners.delete(listener);
+		};
+	}
+
+	async openAnalyticsPanel(): Promise<void> {
+		await this.activateHubView();
+		window.setTimeout(() => {
+			for (const listener of this.analyticsListeners) {
+				listener();
+			}
+		}, 60);
+	}
+
+	onOpenWrapped(listener: () => void): () => void {
+		this.wrappedListeners.add(listener);
+		return () => {
+			this.wrappedListeners.delete(listener);
+		};
+	}
+
+	async openReadingWrapped(): Promise<void> {
+		await this.activateHubView();
+		window.setTimeout(() => {
+			for (const listener of this.wrappedListeners) {
 				listener();
 			}
 		}, 60);
