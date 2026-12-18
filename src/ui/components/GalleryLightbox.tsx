@@ -4,6 +4,10 @@ import { useI18n } from "../../i18n/react";
 export interface GalleryLightboxImage {
 	path: string;
 	url: string;
+	caption?: string;
+	subtitle?: string;
+	badge?: string;
+	isActive?: boolean;
 }
 
 interface GalleryLightboxProps {
@@ -12,6 +16,10 @@ interface GalleryLightboxProps {
 	activeIndex: number;
 	onChangeIndex: (index: number) => void;
 	onClose: () => void;
+	modeTitle?: string;
+	onSetActive?: (item: GalleryLightboxImage, index: number) => void | Promise<void>;
+	setActiveLabel?: string;
+	activeBadgeLabel?: string;
 }
 
 export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
@@ -20,6 +28,10 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
 	activeIndex,
 	onChangeIndex,
 	onClose,
+	modeTitle,
+	onSetActive,
+	setActiveLabel,
+	activeBadgeLabel,
 }) => {
 	const { L } = useI18n();
 	const [zoomed, setZoomed] = useState(false);
@@ -55,6 +67,8 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
 	if (!current) return null;
 
 	const fileName = current.path.split("/").pop() ?? current.path;
+	const displayCaption = current.caption || fileName;
+	const displaySub = current.subtitle || "";
 
 	return (
 		<div
@@ -68,7 +82,7 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
 				className="ivh-lightbox-shell"
 				role="dialog"
 				aria-modal="true"
-				aria-label={`${workTitle} — ${L("Galeria", "Gallery")}`}
+				aria-label={`${workTitle} — ${modeTitle ?? L("Galeria", "Gallery")}`}
 				onClick={(e) => e.stopPropagation()}
 			>
 				<div className="ivh-lightbox-top">
@@ -77,9 +91,27 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
 							{safeIndex + 1} / {total}
 						</span>
 						<strong className="ivh-lightbox-title">{workTitle}</strong>
-						<span className="ivh-lightbox-filename">{fileName}</span>
+						<span className="ivh-lightbox-filename">
+							{displayCaption}
+							{displaySub ? ` · ${displaySub}` : ""}
+						</span>
+						{current.badge ? (
+							<span className="ivh-lightbox-badge">{current.badge}</span>
+						) : null}
+						{current.isActive && activeBadgeLabel ? (
+							<span className="ivh-lightbox-active-pill">✓ {activeBadgeLabel}</span>
+						) : null}
 					</div>
 					<div className="ivh-lightbox-actions">
+						{onSetActive && !current.isActive ? (
+							<button
+								type="button"
+								className="ivh-hero-btn ivh-hero-btn-accent"
+								onClick={() => void onSetActive(current, safeIndex)}
+							>
+								✦ {setActiveLabel ?? L("Usar no pôster", "Set as active")}
+							</button>
+						) : null}
 						<button
 							type="button"
 							className="ivh-hero-btn"
@@ -112,7 +144,7 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
 
 					<img
 						src={current.url}
-						alt={fileName}
+						alt={displayCaption}
 						className={`ivh-lightbox-img ${zoomed ? "is-zoomed" : ""}`}
 						onClick={() => setZoomed((z) => !z)}
 					/>
@@ -128,6 +160,27 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
 						</button>
 					) : null}
 				</div>
+
+				{total > 1 ? (
+					<div className="ivh-lightbox-thumbs" role="tablist">
+						{items.map((item, idx) => (
+							<button
+								key={`${item.path}-${idx}`}
+								type="button"
+								role="tab"
+								aria-selected={idx === safeIndex}
+								className={`ivh-lightbox-thumb ${idx === safeIndex ? "is-current" : ""} ${
+									item.isActive ? "is-active-cover" : ""
+								}`}
+								title={item.caption || item.path}
+								onClick={() => onChangeIndex(idx)}
+							>
+								<img src={item.url} alt="" loading="lazy" />
+								{item.isActive ? <span className="ivh-lightbox-thumb-dot">✓</span> : null}
+							</button>
+						))}
+					</div>
+				) : null}
 			</div>
 		</div>
 	);

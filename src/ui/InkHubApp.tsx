@@ -31,6 +31,7 @@ import {
 } from "../data/navHistory";
 import {
 	addGalleryImageToWork,
+	addVariantCoverToWork,
 	addWorkQuote,
 	addWorkReadingLogEntry,
 	adjustSubscriptionReceived,
@@ -49,11 +50,16 @@ import {
 	readWorkNotebook,
 	readWorkReadingLog,
 	removeGalleryImageFromWork,
+	removeVariantCoverFromWork,
 	saveCuratedListNote,
 	saveWorkReview,
+	setWorkActiveCover,
 	toggleWorkInCuratedList,
+	toggleWorkVariantFlag,
 	updateWorkFrontmatter,
+	updateWorkVariantCoverMeta,
 	workRecordToEditable,
+	type AddVariantCoverMeta,
 } from "../data/workWriter";
 import {
 	DEFAULT_FILTER_STATE,
@@ -69,6 +75,7 @@ import {
 	type SeriesBannerConfig,
 	type ShowcaseLensId,
 	type SubscriptionRecord,
+	type VariantCoverEntry,
 	type ViewMode,
 	type WorkEditableFields,
 	type WorkRecord,
@@ -594,6 +601,61 @@ const InkHubInner: React.FC<{
 		async (work: WorkRecord, vaultPath: string) => {
 			await removeGalleryImageFromWork(plugin.app, work, vaultPath);
 			new Notice(t("gallery.removed"));
+			setWorks(indexVaultWorks(plugin.app, plugin.settings));
+		},
+		[plugin, t]
+	);
+
+	const handleAddVariantCover = useCallback(
+		async (
+			work: WorkRecord,
+			source:
+				| { kind: "file"; file: Blob & { name?: string } }
+				| { kind: "url"; url: string },
+			meta: AddVariantCoverMeta
+		) => {
+			await addVariantCoverToWork(plugin.app, work, source, meta, plugin.settings);
+			new Notice(t("variants.addedNotice"));
+			setWorks(indexVaultWorks(plugin.app, plugin.settings));
+		},
+		[plugin, t]
+	);
+
+	const handleSetActiveCover = useCallback(
+		async (work: WorkRecord, variantPathOrEmpty: string) => {
+			await setWorkActiveCover(plugin.app, work, variantPathOrEmpty);
+			new Notice(t("variants.activeNotice"));
+			setWorks(indexVaultWorks(plugin.app, plugin.settings));
+		},
+		[plugin, t]
+	);
+
+	const handleUpdateVariantMeta = useCallback(
+		async (
+			work: WorkRecord,
+			targetPath: string,
+			patch: Partial<Pick<VariantCoverEntry, "rotulo" | "artista" | "tipo">>
+		) => {
+			await updateWorkVariantCoverMeta(plugin.app, work, targetPath, patch);
+			new Notice(t("variants.updatedNotice"));
+			setWorks(indexVaultWorks(plugin.app, plugin.settings));
+		},
+		[plugin, t]
+	);
+
+	const handleRemoveVariantCover = useCallback(
+		async (work: WorkRecord, variantPath: string) => {
+			await removeVariantCoverFromWork(plugin.app, work, variantPath);
+			new Notice(t("variants.removedNotice"));
+			setWorks(indexVaultWorks(plugin.app, plugin.settings));
+		},
+		[plugin, t]
+	);
+
+	const handleToggleVariantFlag = useCallback(
+		async (work: WorkRecord) => {
+			const nextVal = await toggleWorkVariantFlag(plugin.app, work);
+			new Notice(nextVal ? t("variants.flagOnNotice") : t("variants.flagOffNotice"));
 			setWorks(indexVaultWorks(plugin.app, plugin.settings));
 		},
 		[plugin, t]
@@ -1167,6 +1229,11 @@ const InkHubInner: React.FC<{
 					onSaveReview={handleSaveReview}
 					onAddGalleryImage={handleAddGalleryImage}
 					onRemoveGalleryImage={handleRemoveGalleryImage}
+					onAddVariantCover={handleAddVariantCover}
+					onSetActiveCover={handleSetActiveCover}
+					onUpdateVariantMeta={handleUpdateVariantMeta}
+					onRemoveVariantCover={handleRemoveVariantCover}
+					onToggleVariantFlag={handleToggleVariantFlag}
 					onOpenDigitalFile={handleOpenDigitalFile}
 					onRenderMarkdown={handleRenderMarkdown}
 					curatedLists={curatedLists}

@@ -992,6 +992,22 @@ export const AddWorkModal: React.FC<AddWorkModalProps> = ({
 												/>
 											</label>
 										</div>
+
+										<div className="ivh-checks-row ivh-span-2">
+											<label className="ivh-check-inline">
+												<input
+													type="checkbox"
+													checked={draft.capaVariante}
+													onChange={(e) =>
+														setDraft({
+															...draft,
+															capaVariante: e.target.checked,
+														})
+													}
+												/>
+												<span>✦ {t("variants.editFormCheckbox")}</span>
+											</label>
+										</div>
 									</div>
 								</div>
 

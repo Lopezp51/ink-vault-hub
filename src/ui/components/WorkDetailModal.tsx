@@ -9,7 +9,7 @@ import {
 	WORK_TYPES,
 } from "../../data/publishersAndTypes";
 import { resolveDynamicAccent } from "../../data/publisherTheme";
-import { workRecordToEditable } from "../../data/workWriter";
+import { workRecordToEditable, type AddVariantCoverMeta } from "../../data/workWriter";
 import {
 	getLatestReadingDate,
 	getLocalTodayIso,
@@ -28,10 +28,12 @@ import { detectDigitalFormat } from "../../data/digitalReader";
 import type { WorkNotebookData } from "../../data/workNotebook";
 import { findListsContainingWork, listContainsWork } from "../../data/curatedLists";
 import { parseCharacterVariantSyntax } from "../../data/characters";
+import { buildCoverShowcaseItems, formatVariantCoverLabel } from "../../data/variantCovers";
 import { StarRating } from "./StarRating";
 import { WorkNotebookPanel } from "./WorkNotebookPanel";
 import { GalleryLightbox } from "./GalleryLightbox";
 import { CharacterChipsInput } from "./CharacterChipsInput";
+import { VariantCoversPanel } from "./VariantCoversPanel";
 import type {
 	CanonicalWorkType,
 	CharacterRecord,
@@ -42,6 +44,7 @@ import type {
 	OwnershipStatus,
 	ReadingStatus,
 	SeriesBannerConfig,
+	VariantCoverEntry,
 	WorkEditableFields,
 	WorkMedia,
 	WorkPace,
@@ -49,7 +52,7 @@ import type {
 } from "../../types/work";
 
 type EditTabId = "general" | "edition" | "ownership" | "media";
-type CenterTabId = "diary" | "notes" | "gallery";
+type CenterTabId = "diary" | "notes" | "covers" | "gallery";
 
 const RATING_STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 
@@ -103,6 +106,9 @@ export function createEmptyWorkDraft(): WorkEditableFields {
 		ritmo: "",
 		caderno: false,
 		cover: "",
+		capaVariante: false,
+		capaAtiva: "",
+		capasVariantes: [],
 		hero: "",
 		heroPosition: 50,
 		heroFit: "cover",
@@ -239,6 +245,21 @@ interface WorkDetailModalProps {
 	onSaveReview?: (work: WorkRecord, reviewText: string) => Promise<WorkNotebookData>;
 	onAddGalleryImage?: (work: WorkRecord, file: Blob & { name?: string }) => Promise<void>;
 	onRemoveGalleryImage?: (work: WorkRecord, vaultPath: string) => Promise<void>;
+	onAddVariantCover?: (
+		work: WorkRecord,
+		source:
+			| { kind: "file"; file: Blob & { name?: string } }
+			| { kind: "url"; url: string },
+		meta: AddVariantCoverMeta
+	) => Promise<void>;
+	onSetActiveCover?: (work: WorkRecord, variantPathOrEmpty: string) => Promise<void>;
+	onUpdateVariantMeta?: (
+		work: WorkRecord,
+		targetPath: string,
+		patch: Partial<Pick<VariantCoverEntry, "rotulo" | "artista" | "tipo">>
+	) => Promise<void>;
+	onRemoveVariantCover?: (work: WorkRecord, variantPath: string) => Promise<void>;
+	onToggleVariantFlag?: (work: WorkRecord) => Promise<void>;
 	onOpenDigitalFile?: (work: WorkRecord) => Promise<void>;
 	onRenderMarkdown?: (markdown: string, el: HTMLElement, sourcePath: string) => Promise<void>;
 	curatedLists?: CuratedListRecord[];
@@ -281,6 +302,11 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 	onSaveReview,
 	onAddGalleryImage,
 	onRemoveGalleryImage,
+	onAddVariantCover,
+	onSetActiveCover,
+	onUpdateVariantMeta,
+	onRemoveVariantCover,
+	onToggleVariantFlag,
 	onOpenDigitalFile,
 	onRenderMarkdown,
 	curatedLists = [],
@@ -327,6 +353,7 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 		review: "",
 	});
 	const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+	const [coverLightboxIdx, setCoverLightboxIdx] = useState<number | null>(null);
 	const [uploadingGallery, setUploadingGallery] = useState(false);
 	const [draggingGallery, setDraggingGallery] = useState(false);
 	const [confirmDeleteGalleryPath, setConfirmDeleteGalleryPath] = useState<string | null>(null);
@@ -375,6 +402,7 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 		setCenterTab("diary");
 		setUploadedHeroPreview(null);
 		setLightboxIdx(null);
+		setCoverLightboxIdx(null);
 		setConfirmDeleteGalleryPath(null);
 		setShowLookup(false);
 		setLookupResults([]);
@@ -772,6 +800,22 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 				work.emprestadoPara)
 	);
 
+	const coverShowcaseItems = useMemo(
+		() => (work ? buildCoverShowcaseItems(work, t("variants.primaryCover")) : []),
+		[work, t]
+	);
+
+	const activeVariantBadgeLabel = useMemo(() => {
+		if (!work) return "";
+		if (work.activeVariantCover) {
+			return formatVariantCoverLabel(work.activeVariantCover);
+		}
+		if (work.capaVariante) {
+			return t("variants.editionFlagTitle");
+		}
+		return "";
+	}, [work, t]);
+
 	return (
 		<div className="ivh-modal-backdrop" onClick={onClose}>
 			<div
@@ -909,11 +953,31 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 							<aside className="ivh-studio-left">
 								<div className="ivh-poster-showcase">
 									{work.coverUrl ? (
-										<img
-											src={work.coverUrl}
-											alt={work.titulo}
-											className="ivh-studio-poster"
-										/>
+										<button
+											type="button"
+											className="ivh-poster-zoom-btn"
+											title={t("variants.openLightboxHint")}
+											onClick={() => {
+												const activeIdx = Math.max(
+													0,
+													coverShowcaseItems.findIndex((i) => i.isActive)
+												);
+												if (coverShowcaseItems.length > 0) {
+													setCoverLightboxIdx(activeIdx);
+												}
+											}}
+										>
+											<img
+												src={work.coverUrl}
+												alt={work.titulo}
+												className="ivh-studio-poster"
+											/>
+											{coverShowcaseItems.length > 1 ? (
+												<span className="ivh-poster-covers-pill">
+													🎨 {coverShowcaseItems.length}
+												</span>
+											) : null}
+										</button>
 									) : (
 										<div className="ivh-studio-poster ivh-cover-fallback">
 											<span className="ivh-fallback-type">
@@ -924,6 +988,65 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 											</span>
 										</div>
 									)}
+
+									{activeVariantBadgeLabel ? (
+										<button
+											type="button"
+											className="ivh-poster-variant-caption"
+											onClick={() => setCenterTab("covers")}
+											title={activeVariantBadgeLabel}
+										>
+											<span>✦</span>
+											<span>{activeVariantBadgeLabel}</span>
+										</button>
+									) : null}
+
+									{coverShowcaseItems.length > 1 ? (
+										<div
+											className="ivh-poster-switcher"
+											role="group"
+											aria-label={t("variants.tab")}
+										>
+											{coverShowcaseItems.slice(0, 5).map((item, idx) => (
+												<button
+													key={item.id}
+													type="button"
+													className={`ivh-poster-switcher-thumb ${
+														item.isActive ? "is-active" : ""
+													}`}
+													title={
+														item.artist
+															? `${item.label} — ${item.artist}`
+															: item.label
+													}
+													onClick={() => {
+														if (item.isActive) {
+															setCoverLightboxIdx(idx);
+														} else if (onSetActiveCover) {
+															void onSetActiveCover(
+																work,
+																item.isPrimary ? "" : item.path
+															);
+														}
+													}}
+												>
+													<img src={item.url} alt={item.label} loading="lazy" />
+												</button>
+											))}
+											{coverShowcaseItems.length > 5 ? (
+												<button
+													type="button"
+													className="ivh-poster-switcher-more"
+													onClick={() => setCenterTab("covers")}
+													title={t("variants.carouselBtn", {
+														count: coverShowcaseItems.length,
+													})}
+												>
+													+{coverShowcaseItems.length - 5}
+												</button>
+											) : null}
+										</div>
+									) : null}
 								</div>
 
 								<div className="ivh-panel-box ivh-quick-toggles">
@@ -1187,6 +1310,22 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 											<span className="ivh-center-tab-badge">
 												{notebook.quotes.length + (notebook.review ? 1 : 0)}
 											</span>
+										) : null}
+									</button>
+									<button
+										type="button"
+										role="tab"
+										aria-selected={centerTab === "covers"}
+										className={`ivh-center-tab ${centerTab === "covers" ? "is-active" : ""}`}
+										onClick={() => setCenterTab("covers")}
+									>
+										<span>🎨 {t("variants.tab")}</span>
+										{work.capasVariantes.length > 0 ? (
+											<span className="ivh-center-tab-badge">
+												{coverShowcaseItems.length}
+											</span>
+										) : work.capaVariante ? (
+											<span className="ivh-center-tab-badge">✦</span>
 										) : null}
 									</button>
 									<button
@@ -1570,6 +1709,18 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 											setNotebook(updated);
 										}}
 										onRenderMarkdown={onRenderMarkdown}
+									/>
+								) : null}
+
+								{centerTab === "covers" ? (
+									<VariantCoversPanel
+										work={work}
+										onAddVariantCover={onAddVariantCover}
+										onSetActiveCover={onSetActiveCover}
+										onUpdateVariantMeta={onUpdateVariantMeta}
+										onRemoveVariantCover={onRemoveVariantCover}
+										onToggleVariantFlag={onToggleVariantFlag}
+										onOpenCoverLightbox={(idx) => setCoverLightboxIdx(idx)}
 									/>
 								) : null}
 
@@ -2821,6 +2972,16 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 												</button>
 											) : null}
 										</div>
+										<label className="ivh-check-inline ivh-variant-edit-check">
+											<input
+												type="checkbox"
+												checked={draft.capaVariante}
+												onChange={(e) =>
+													setDraft({ ...draft, capaVariante: e.target.checked })
+												}
+											/>
+											<span>✦ {t("variants.editFormCheckbox")}</span>
+										</label>
 									</div>
 
 									<div className="ivh-form-field ivh-span-2">
@@ -3072,6 +3233,38 @@ export const WorkDetailModal: React.FC<WorkDetailModalProps> = ({
 					activeIndex={lightboxIdx}
 					onChangeIndex={setLightboxIdx}
 					onClose={() => setLightboxIdx(null)}
+				/>
+			) : null}
+
+			{coverLightboxIdx !== null && work && coverShowcaseItems.length > 0 ? (
+				<GalleryLightbox
+					workTitle={work.titulo}
+					modeTitle={t("variants.tab")}
+					items={coverShowcaseItems.map((item) => ({
+						path: item.path,
+						url: item.url,
+						caption: item.label,
+						subtitle: item.artist,
+						badge: item.type,
+						isActive: item.isActive,
+					}))}
+					activeIndex={coverLightboxIdx}
+					onChangeIndex={setCoverLightboxIdx}
+					onClose={() => setCoverLightboxIdx(null)}
+					onSetActive={
+						onSetActiveCover
+							? async (_img, idx) => {
+									const target = coverShowcaseItems[idx];
+									if (!target) return;
+									await onSetActiveCover(
+										work,
+										target.isPrimary ? "" : target.path
+									);
+								}
+							: undefined
+					}
+					setActiveLabel={t("variants.setActiveBtn")}
+					activeBadgeLabel={t("variants.activeBadge")}
 				/>
 			) : null}
 		</div>

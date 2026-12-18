@@ -525,6 +525,19 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 								>
 									{t("hub.filter.onlyUnreviewed")}
 								</button>
+								<button
+									type="button"
+									className={`ivh-chip ${
+										filters.onlyVariantCovers ? "is-active" : ""
+									}`}
+									onClick={() =>
+										onFiltersChange({
+											onlyVariantCovers: !filters.onlyVariantCovers,
+										})
+									}
+								>
+									✦ {t("hub.filter.onlyVariantCovers")}
+								</button>
 							</div>
 						</div>
 					) : null}
