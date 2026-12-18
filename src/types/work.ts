@@ -138,7 +138,7 @@ export type GridSizingMode = "width" | "columns";
 export type CardClickAction = "modal" | "note";
 export type SubfolderRule = "type" | "series" | "flat";
 export type SettingsLayoutMode = "tabs" | "list";
-export type SettingsTabId = "general" | "integrations" | "about";
+export type SettingsTabId = "general" | "cards" | "library" | "integrations" | "data" | "about";
 
 export type SortOption =
 	| "title-asc"

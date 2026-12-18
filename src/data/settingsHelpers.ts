@@ -147,6 +147,31 @@ export function normalizeSettings(
 	};
 }
 
+export const SETTINGS_BACKUP_SCHEMA = "ink-vault-hub-settings";
+export const SETTINGS_BACKUP_VERSION = 1;
+
+export interface SettingsBackupEnvelope {
+	schema: typeof SETTINGS_BACKUP_SCHEMA;
+	version: number;
+	pluginVersion: string;
+	exportedAt: string;
+	includesSecrets: boolean;
+	settings: Partial<InkVaultSettings>;
+}
+
+export type ParseSettingsBackupResult =
+	| {
+			ok: true;
+			settings: InkVaultSettings;
+			includesSecrets: boolean;
+			restoredKeysCount: number;
+			preservedLocalSecrets: boolean;
+	  }
+	| {
+			ok: false;
+			errorCode: "invalid-json" | "invalid-shape";
+	  };
+
 export function sanitizeSettingsForExport(
 	settings: InkVaultSettings,
 	includeSecrets = false
@@ -158,6 +183,110 @@ export function sanitizeSettingsForExport(
 		}
 	}
 	return copy;
+}
+
+export function buildSettingsBackupJson(
+	settings: InkVaultSettings,
+	pluginVersion: string,
+	includeSecrets = false,
+	exportedAt = new Date().toISOString()
+): string {
+	const envelope: SettingsBackupEnvelope = {
+		schema: SETTINGS_BACKUP_SCHEMA,
+		version: SETTINGS_BACKUP_VERSION,
+		pluginVersion,
+		exportedAt,
+		includesSecrets: includeSecrets,
+		settings: sanitizeSettingsForExport(settings, includeSecrets),
+	};
+	return JSON.stringify(envelope, null, 2);
+}
+
+const KNOWN_SETTINGS_KEYS = new Set<string>(Object.keys(DEFAULT_SETTINGS));
+
+export function parseSettingsBackupJson(
+	rawJson: string,
+	currentSettings: InkVaultSettings
+): ParseSettingsBackupResult {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(rawJson);
+	} catch {
+		return { ok: false, errorCode: "invalid-json" };
+	}
+
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+		return { ok: false, errorCode: "invalid-shape" };
+	}
+
+	const root = parsed as Record<string, unknown>;
+	let candidateObj: Record<string, unknown> | null = null;
+	if (
+		root.schema === SETTINGS_BACKUP_SCHEMA &&
+		root.settings &&
+		typeof root.settings === "object" &&
+		!Array.isArray(root.settings)
+	) {
+		candidateObj = root.settings as Record<string, unknown>;
+	} else {
+		candidateObj = root;
+	}
+
+	const recognizedKeys = Object.keys(candidateObj).filter((k) => KNOWN_SETTINGS_KEYS.has(k));
+	if (recognizedKeys.length === 0) {
+		return { ok: false, errorCode: "invalid-shape" };
+	}
+
+	const incomingPartial: Partial<InkVaultSettings> = {};
+	for (const key of recognizedKeys) {
+		(incomingPartial as Record<string, unknown>)[key] = candidateObj[key];
+	}
+
+	const backupHasAnySecret = SECRET_SETTING_KEYS.some((key) => {
+		const val = candidateObj?.[key];
+		return typeof val === "string" && val.trim().length > 0;
+	});
+
+	const merged: Partial<InkVaultSettings> = {
+		...DEFAULT_SETTINGS,
+		...incomingPartial,
+	};
+
+	let preservedLocalSecrets = false;
+	if (!backupHasAnySecret) {
+		for (const key of SECRET_SETTING_KEYS) {
+			if (currentSettings[key]) {
+				preservedLocalSecrets = true;
+			}
+			(merged as Record<string, unknown>)[key] = currentSettings[key];
+		}
+	}
+
+	return {
+		ok: true,
+		settings: normalizeSettings(merged),
+		includesSecrets: backupHasAnySecret,
+		restoredKeysCount: recognizedKeys.length,
+		preservedLocalSecrets,
+	};
+}
+
+export function resetSettingsToDefaults(
+	currentSettings: InkVaultSettings,
+	options: { preserveSecrets?: boolean; preserveSeriesBanners?: boolean } = {}
+): InkVaultSettings {
+	const preserveSecrets = options.preserveSecrets ?? true;
+	const preserveSeriesBanners = options.preserveSeriesBanners ?? true;
+	const next: Partial<InkVaultSettings> = { ...DEFAULT_SETTINGS };
+	if (preserveSecrets) {
+		for (const key of SECRET_SETTING_KEYS) {
+			(next as Record<string, unknown>)[key] = currentSettings[key];
+		}
+	}
+	if (preserveSeriesBanners) {
+		next.seriesBanners = { ...currentSettings.seriesBanners };
+	}
+	return normalizeSettings(next);
 }
 
 export function countConfiguredIntegrations(settings: InkVaultSettings): number {

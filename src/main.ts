@@ -88,7 +88,7 @@ export default class InkVaultHubPlugin extends Plugin {
 			id: "open-ink-vault-hub-settings",
 			name: t("plugin.openSettingsCommand"),
 			callback: () => {
-				this.openSettings("integrations");
+				this.openSettings("general");
 			},
 		});
 
@@ -176,7 +176,7 @@ export default class InkVaultHubPlugin extends Plugin {
 		}, 60);
 	}
 
-	openSettings(tab: SettingsTabId = "integrations"): void {
+	openSettings(tab: SettingsTabId = "general"): void {
 		this.settingTab?.setInitialTab(tab);
 		const settingApi = (
 			this.app as unknown as {
