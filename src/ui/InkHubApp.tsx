@@ -125,6 +125,9 @@ const InkHubInner: React.FC<{
 	const [showcaseLens, setShowcaseLens] = useState<ShowcaseLensId>("overview");
 	const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTER_STATE);
 	const [viewMode, setViewMode] = useState<ViewMode>(settings.defaultViewMode);
+	useEffect(() => {
+		setViewMode(settings.defaultViewMode);
+	}, [settings.defaultViewMode]);
 	const [selectedWorkPath, setSelectedWorkPath] = useState<string | null>(null);
 	const [isCreating, setIsCreating] = useState(false);
 	const [isTriageOpen, setIsTriageOpen] = useState(false);
@@ -1101,7 +1104,7 @@ const InkHubInner: React.FC<{
 						setSelectedWorkPath(null);
 						setIsCreating(true);
 					}}
-					onOpenSettings={() => plugin.openSettings("integrations")}
+					onOpenSettings={() => plugin.openSettings("general")}
 				/>
 
 				<main className="ivh-main-content">
@@ -1274,7 +1277,7 @@ const InkHubInner: React.FC<{
 					settings={settings}
 					knownCharacters={characters}
 					onClose={() => setIsCreating(false)}
-					onOpenSettings={() => plugin.openSettings("integrations")}
+					onOpenSettings={() => plugin.openSettings("general")}
 					onUploadImage={handleUploadImage}
 					onCreateWork={handleCreateFromAddModal}
 				/>

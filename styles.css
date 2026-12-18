@@ -7801,3 +7801,300 @@ button.ivh-lightbox-thumb img {
 		grid-template-columns: 1fr;
 	}
 }
+
+
+/* ==================== PHASE 7: SETTINGS V2 (6 TABS + LIVE PREVIEW + DATA) ==================== */
+
+.ivh-settings-header-right {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.ivh-settings-tabs {
+	flex-wrap: wrap;
+}
+
+.ivh-settings-list-section {
+	margin-bottom: 24px;
+}
+
+.ivh-settings-list-heading {
+	margin: 0 0 10px 0;
+	padding-bottom: 6px;
+	font-size: 0.92rem;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--ivh-accent);
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.ivh-accent-picker-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.ivh-accent-swatches {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+button.ivh-accent-dot {
+	width: 22px;
+	height: 22px !important;
+	min-width: 22px;
+	padding: 0 !important;
+	border-radius: 999px !important;
+	border: 2px solid transparent !important;
+	cursor: pointer;
+	box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25) !important;
+	transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+button.ivh-accent-dot:hover {
+	transform: scale(1.12);
+}
+
+button.ivh-accent-dot.is-active {
+	border-color: var(--text-normal) !important;
+	transform: scale(1.12);
+}
+
+.ivh-dynamic-swatch-strip {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+	margin-top: 8px;
+	transition: opacity 0.15s ease;
+}
+
+.ivh-dynamic-swatch-strip.is-muted {
+	opacity: 0.42;
+}
+
+.ivh-swatch-strip-label {
+	font-size: 0.74rem;
+	font-weight: 600;
+	color: var(--text-muted);
+}
+
+/* Live Card Preview inside Settings */
+.ivh-preview-header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+.ivh-preview-controls {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.ivh-preview-select {
+	max-width: 240px;
+}
+
+.ivh-preview-stage {
+	--ivh-surface: color-mix(in srgb, var(--background-secondary) 88%, var(--background-primary));
+	--ivh-surface-2: var(--background-secondary);
+	--ivh-border: color-mix(in srgb, var(--background-modifier-border) 88%, transparent);
+	--ivh-accent-soft: color-mix(in srgb, var(--ivh-accent) 16%, transparent);
+	--ivh-accent-border: color-mix(in srgb, var(--ivh-accent) 44%, transparent);
+	--ivh-accent-glow: color-mix(in srgb, var(--ivh-accent) 28%, transparent);
+	--ivh-fav: #fb7185;
+	padding: 20px;
+	border-radius: 12px;
+	border: 1px dashed var(--background-modifier-border);
+	background: radial-gradient(
+			480px 180px at 50% 0%,
+			color-mix(in srgb, var(--ivh-accent) 11%, transparent),
+			transparent 72%
+		),
+		var(--background-primary);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+}
+
+.ivh-preview-stage.is-mode-horizontal .ivh-preview-slot {
+	width: 100%;
+	max-width: 520px;
+}
+
+.ivh-preview-stage.is-mode-list .ivh-preview-slot {
+	width: 100%;
+}
+
+/* Restore authentic WorkCard poster styles inside .ivh-settings-root */
+.ivh-settings-root .ivh-preview-stage .ivh-card {
+	padding: 0;
+	gap: 0;
+	display: block;
+	overflow: hidden;
+	cursor: pointer;
+	border-radius: var(--ivh-card-radius, 12px);
+	border: 1px solid var(--ivh-border);
+	background: var(--ivh-surface-2);
+	transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ivh-settings-root .ivh-preview-stage .ivh-card:hover {
+	transform: translateY(-4px);
+	border-color: color-mix(in srgb, var(--ivh-accent) 78%, transparent);
+	box-shadow: 0 14px 30px rgba(0, 0, 0, 0.44), 0 0 0 1px var(--ivh-accent-glow);
+}
+
+.ivh-settings-root .ivh-preview-stage .ivh-card.is-favorite {
+	border: 1.5px solid rgba(251, 113, 133, 0.78);
+	box-shadow:
+		0 0 0 1px rgba(251, 113, 133, 0.24),
+		0 8px 24px rgba(251, 113, 133, 0.18);
+}
+
+.ivh-preview-footnote {
+	font-size: 0.76rem;
+	color: var(--text-muted);
+	text-align: center;
+}
+
+/* Series banners list in Library tab */
+.ivh-empty-inline {
+	font-size: 0.82rem;
+	color: var(--text-muted);
+	padding: 10px 12px;
+	border-radius: 8px;
+	background: var(--background-primary);
+	border: 1px dashed var(--background-modifier-border);
+}
+
+.ivh-banner-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.ivh-banner-list-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 8px 10px;
+	border-radius: 8px;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+}
+
+.ivh-banner-list-info {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.ivh-banner-list-info strong {
+	font-size: 0.84rem;
+	text-transform: capitalize;
+}
+
+.ivh-banner-list-info .ivh-setting-desc {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Data & Backup tab */
+.ivh-data-kpi-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+	gap: 10px;
+}
+
+.ivh-data-kpi {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	padding: 12px 14px;
+	border-radius: 10px;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+}
+
+.ivh-data-kpi strong {
+	font-size: 1.25rem;
+	font-weight: 800;
+	color: var(--ivh-accent);
+}
+
+.ivh-data-kpi span {
+	font-size: 0.76rem;
+	color: var(--text-muted);
+}
+
+.ivh-inline-check {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 0.83rem;
+	color: var(--text-normal);
+	cursor: pointer;
+}
+
+.ivh-data-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.ivh-card-danger {
+	border-color: rgba(239, 68, 68, 0.35) !important;
+}
+
+.ivh-btn-danger {
+	background: #ef4444;
+	color: #ffffff;
+	border: none;
+}
+
+.ivh-btn-danger:hover:not(:disabled) {
+	filter: brightness(1.08);
+}
+
+/* Shortcuts list in About tab */
+.ivh-shortcuts-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.ivh-shortcut-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	font-size: 0.83rem;
+	color: var(--text-muted);
+}
+
+.ivh-shortcut-row kbd {
+	min-width: 112px;
+	text-align: center;
+	padding: 3px 8px;
+	border-radius: 6px;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	font-size: 0.76rem;
+	font-weight: 700;
+	color: var(--text-normal);
+	flex-shrink: 0;
+}

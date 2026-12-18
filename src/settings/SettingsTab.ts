@@ -9,7 +9,7 @@ export class InkVaultSettingTab extends PluginSettingTab {
 	plugin: InkVaultHubPlugin;
 	private root: Root | null = null;
 	private mountEl: HTMLElement | null = null;
-	private nextInitialTab: SettingsTabId = "integrations";
+	private nextInitialTab: SettingsTabId = "general";
 
 	constructor(app: App, plugin: InkVaultHubPlugin) {
 		super(app, plugin);
